@@ -2,8 +2,9 @@ import { QUESTIONS, HABITS } from './questions.js';
 import { LENSES, lensById, countLooks, legendRows } from './lenses.js';
 import * as store from './storage.js';
 import {
-  streak, habitTest, checkinTest, daysLogged, moodMix, yesRate, monthlyRates, moodPatterns,
+  streak, lastRun, habitTest, checkinTest, daysLogged, moodMix, yesRate, monthlyRates, moodPatterns,
 } from './stats.js';
+import { saveWords, dayDots, missedDay, monthEcho } from './feedback.js';
 import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
 import { createDayView } from './day-view.js';
@@ -32,6 +33,7 @@ const state = {
   lens: lensById(store.getPrefs().lens),
   example: false, // showing the made-up example year instead of yours
   intro: false, // the one-time example intro on first open is playing
+  echo: null, // this visit's look back at last month (see monthEcho), or null
 };
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -72,11 +74,11 @@ const gridState = { drawn: false, todayKind: null, timer: 0 };
 // [spread, duration]; the pop waits for the check-in dialog to fade first (see .ribbon.pop)
 const MOTION_MS = { reveal: [520, 380], wave: [160, 240], pop: [250, 600] };
 
-// After a check-in, today's dot should pop where you can see it: if it's off
+// After a check-in, the day's dot should pop where you can see it: if it's off
 // screen (phones, late in the year), scroll to it first and pop a beat later.
 // Returns the extra wait in ms.
-function bringTodayIntoView(grid) {
-  const cell = grid.querySelector('.cell.today');
+function bringIntoView(grid, key) {
+  const cell = grid.querySelector(`.cell[data-date="${key}"]`);
   if (!cell) return 0;
   const box = cell.getBoundingClientRect();
   const inView = box.top >= 60 && box.bottom <= innerHeight - 20;
@@ -89,7 +91,11 @@ function bringTodayIntoView(grid) {
 // The grid has two layers in the same cells: colored ribbons underneath
 // (decoration), and one transparent button per day on top (taps, keyboard,
 // screen readers).
-function renderGrid(requested = 'none') {
+// fx, for the moments after a save or clear (see js/feedback.js):
+//   pop: a day whose dot pops (today pops on its own when it gets its first answers)
+//   ring: the color of a milestone's double ring around the popped dot
+//   cleared: a day just cleared, outlined while undo is on offer
+function renderGrid(requested = 'none', fx = {}) {
   const grid = $('#grid');
   const today = todayKey();
   const { year, lens, example } = state;
@@ -99,9 +105,13 @@ function renderGrid(requested = 'none') {
 
   const showsToday = year === Number(today.slice(0, 4)) && !example;
   const todayKind = showsToday ? dayLook(today, today, entries, first).kind : null;
-  const motion = gridMotion({
+  const auto = gridMotion({
     first: !gridState.drawn, todayBefore: gridState.todayKind, todayAfter: todayKind, requested,
   });
+  const popKey = fx.pop && !example && fx.pop.startsWith(`${year}-`) ? fx.pop : auto === 'pop' ? today : null;
+  const motion = popKey && auto !== 'reveal' ? 'pop' : auto === 'pop' ? 'none' : auto;
+  // yesterday's ring goes with the line that offers it (see headlineWords)
+  const nudgeKey = example || state.echo || state.intro ? null : missedDay(state.entries, today, store.getPrefs().skipped);
   gridState.drawn = true;
   gridState.todayKind = todayKind;
 
@@ -126,15 +136,17 @@ function renderGrid(requested = 'none') {
     const looks = keys.map((k) => dayLook(k, today, entries, first));
     allLooks.push(...looks);
 
-    const todayIndex = showsToday && month === Number(today.slice(5, 7)) - 1 ? Number(today.slice(8)) - 1 : -1;
+    const popIndex = motion === 'pop' ? keys.indexOf(popKey) : -1;
     for (const seg of ribbonSegments(looks)) {
       const shape = place(el('div', `ribbon ${seg.kind}`), month, seg.start + 1, seg.length);
       shape.setAttribute('aria-hidden', 'true');
+      shape.dataset.month = month;
+      shape.style.setProperty('--i', seg.start);
       if (seg.color) shape.style.setProperty('--c', seg.color);
       if (motion === 'reveal' || motion === 'wave') {
         shape.style.setProperty('--d', `${waveDelay(month, seg.start + 1, sideways, MOTION_MS[motion][0])}ms`);
       }
-      if (motion === 'pop' && todayIndex >= seg.start && todayIndex < seg.start + seg.length) shape.classList.add('pop');
+      if (popIndex >= seg.start && popIndex < seg.start + seg.length) shape.classList.add('pop');
       frag.append(shape);
     }
 
@@ -147,7 +159,15 @@ function renderGrid(requested = 'none') {
       if (key > today || example) cell.disabled = true;
       else label += answers ? ` · ${lens.describe(answers)}` : ' · no check-in';
       if (key === today && !example) cell.classList.add('today');
-      if (key === today && motion === 'pop') cell.classList.add('burst');
+      if (key === popKey && motion === 'pop') {
+        cell.classList.add('burst');
+        if (fx.ring) {
+          cell.classList.add('big');
+          cell.style.setProperty('--ring', fx.ring);
+        }
+      }
+      if (key === fx.cleared) cell.classList.add('cleared');
+      if (key === nudgeKey) cell.classList.add('nudge');
       cell.title = label;
       cell.setAttribute('aria-label', label);
       frag.append(cell);
@@ -155,19 +175,19 @@ function renderGrid(requested = 'none') {
   }
   // Motion classes only live for one animation, so later redraws stay still.
   clearTimeout(gridState.timer);
-  grid.classList.remove('reveal', 'wave', 'drain');
+  grid.classList.remove('reveal', 'wave', 'drain', 'echoing', 'settling');
   grid.classList.toggle('example', example);
   grid.setAttribute('aria-label', example ? 'Example year, made-up data' : 'Your year, one dot per day');
   if (motion === 'reveal' || motion === 'wave') grid.classList.add(motion);
   grid.replaceChildren(frag);
   let popWait = 0;
-  if (motion === 'pop') popWait = bringTodayIntoView(grid);
+  if (motion === 'pop') popWait = bringIntoView(grid, popKey);
   if (motion !== 'none') {
     const [spread, duration] = MOTION_MS[motion];
     gridState.timer = setTimeout(() => {
       grid.classList.remove('reveal', 'wave');
-      grid.querySelectorAll('.pop, .burst').forEach((n) => n.classList.remove('pop', 'burst'));
-    }, spread + popWait + duration + 50);
+      grid.querySelectorAll('.pop, .burst').forEach((n) => n.classList.remove('pop', 'burst', 'big'));
+    }, spread + popWait + duration + (fx.ring ? 400 : 50));
   }
   if (dayView?.current) markSelected(dayView.current);
 
@@ -438,8 +458,9 @@ function renderCheckinButton() {
 let lastCount = null;
 function renderFirstVisit() {
   const count = checkinCount();
-  const todayDone = Boolean(state.entries[todayKey()]);
-  const words = helloWords({ count, todayDone, intro: state.intro });
+  const today = todayKey();
+  const todayDone = Boolean(state.entries[today]);
+  const words = headlineWords(count, today, todayDone);
 
   const hello = $('#hello');
   hello.hidden = !words;
@@ -457,6 +478,13 @@ function renderFirstVisit() {
       actions.append(start);
     }
     if (words.peek) actions.append(peekButton(words.peek));
+    if (words.fill) {
+      actions.append(
+        textButton('ghost', 'fill in yesterday', () => openCheckin(words.fill)),
+        textButton('ghost quiet', 'skip it', () => { store.setPrefs({ skipped: words.fill }); render(); }),
+      );
+    }
+    if (words.echo) actions.append(textButton('ghost peek', words.echo.year === state.year ? 'see it again' : 'see it', () => echoMonth(words.echo)));
     if (words.skip) {
       const skip = el('button', 'ghost', 'skip to mine');
       skip.type = 'button';
@@ -476,6 +504,66 @@ function renderFirstVisit() {
   const dock = $('#dock');
   dock.hidden = !words?.main;
   document.body.classList.toggle('docked', !dock.hidden);
+}
+
+// What the line above the grid says, most important first: the first visit,
+// last month's look back (once a month), a missed yesterday, then the first
+// few check-ins. null: nothing to say.
+function headlineWords(count, today, todayDone) {
+  if (state.intro || count === 0) return helloWords({ count, todayDone, intro: state.intro });
+  if (state.echo) return { ...state.echo, echo: state.echo, main: !todayDone };
+  const missed = missedDay(state.entries, today, store.getPrefs().skipped);
+  if (missed && state.year === Number(missed.slice(0, 4))) {
+    return {
+      headline: "yesterday's still open.",
+      sub: todayDone ? 'add it while you remember.' : 'add it while you remember, or just do today.',
+      main: !todayDone,
+      fill: missed,
+    };
+  }
+  return helloWords({ count, todayDone });
+}
+
+function textButton(className, text, onClick) {
+  const b = el('button', className, text);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+// Last month lights up once while the rest of the year steps back. In January
+// that's last year's December, so it switches the year first.
+const echoState = { timer: 0 };
+async function echoMonth({ year, month }) {
+  clearTimeout(echoState.timer);
+  if (state.year !== year) {
+    dayView?.close();
+    state.example = false;
+    state.year = year;
+    render('wave');
+    await wait(reducedMotion.matches ? 0 : 450);
+  }
+  if (reducedMotion.matches) return;
+  const grid = $('#grid');
+  // its first day: on phones months are columns, so this keeps the line above in view too
+  const start = grid.querySelector(`.cell[data-date="${toKey(year, month, 1)}"]`);
+  const box = start?.getBoundingClientRect();
+  if (box && (box.top < 60 || box.bottom > innerHeight - 20)) {
+    start.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    await wait(450);
+  }
+  grid.querySelectorAll('.ribbon.echo').forEach((r) => r.classList.remove('echo'));
+  grid.classList.remove('settling');
+  void grid.offsetWidth; // let it play again
+  grid.querySelectorAll(`.ribbon[data-month="${month}"]`).forEach((r) => r.classList.add('echo'));
+  grid.classList.add('echoing');
+  echoState.timer = setTimeout(() => {
+    grid.classList.replace('echoing', 'settling');
+    echoState.timer = setTimeout(() => {
+      grid.classList.remove('settling');
+      grid.querySelectorAll('.ribbon.echo').forEach((r) => r.classList.remove('echo'));
+    }, 700);
+  }, 2600);
 }
 
 // Hold to peek at the example year; a quick tap (or the keyboard) toggles it.
@@ -558,9 +646,9 @@ function checkInToday() {
   openCheckin(todayKey());
 }
 
-function render(gridMotionWanted) {
+function render(gridMotionWanted, fx) {
   renderFirstVisit();
-  renderGrid(gridMotionWanted);
+  renderGrid(gridMotionWanted, fx);
   renderStats();
   renderCheckinButton();
 }
@@ -583,13 +671,18 @@ function markSelected(key) {
 
 let checkin;
 
-// Each habit card shows the streak leading into that day.
+// Each habit card shows the streak leading into that day, or, if it has
+// ended, the last run you had.
 function streaksBefore(date) {
   const dayBefore = addDays(date, -1);
-  return Object.fromEntries(
-    HABITS.map((q) => [q.id, streak(state.entries, habitTest(q.id), dayBefore).current]),
-  );
+  return Object.fromEntries(HABITS.map((q) => {
+    const test = habitTest(q.id);
+    const days = streak(state.entries, test, dayBefore).current;
+    return [q.id, { days, last: days ? 0 : lastRun(state.entries, test, dayBefore) }];
+  }));
 }
+
+const shortDate = (key) => formatShort(key).toLowerCase();
 
 function openCheckin(date) {
   checkin.open({
@@ -597,28 +690,54 @@ function openCheckin(date) {
     answers: state.entries[date],
     streaks: streaksBefore(date),
     async onSave(answers) {
+      const before = state.entries;
       try {
         await store.saveEntry(date, answers);
       } catch (err) {
         toast(err.message);
         return false;
       }
-      await reload();
-      toast(date === todayKey() ? 'saved. see you tomorrow.' : `saved ${formatShort(date).toLowerCase()}.`);
+      state.entries = await store.getAll();
+      const words = saveWords({
+        before, after: state.entries, date, today: todayKey(), shortDate: shortDate(date),
+      });
+      // a new day pops; an edit only pops if it earned a milestone
+      render('none', { pop: !before[date] || words.ring ? date : null, ring: words.ring });
+      // Android only: one short tick. Chrome refuses (and logs) without a tap first.
+      if (!reducedMotion.matches && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(12);
+      toast(words.text, { dots: words.dots });
       return true;
     },
+    // No "are you sure?": the day empties, and undo waits in the toast.
     async onClear() {
+      const kept = state.entries[date];
       try {
         await store.deleteEntry(date);
       } catch (err) {
         toast(err.message);
         return false;
       }
-      await reload();
-      toast(`cleared ${formatShort(date).toLowerCase()}.`);
+      state.entries = await store.getAll();
+      render('none', { cleared: date });
+      toast(`cleared ${shortDate(date)}.`, {
+        undo: () => undoClear(date, kept),
+        onEnd: () => document.querySelector(`.cell[data-date="${date}"]`)?.classList.remove('cleared'),
+      });
       return true;
     },
   });
+}
+
+async function undoClear(date, answers) {
+  try {
+    await store.saveEntry(date, answers);
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  state.entries = await store.getAll();
+  render('none', { pop: date });
+  toast(`${shortDate(date)} is back.`, { dots: dayDots(answers) });
 }
 
 /* ---------------- backup ---------------- */
@@ -659,13 +778,83 @@ async function importBackup(e) {
 
 /* ---------------- toast ---------------- */
 
-let toastTimer;
-function toast(message) {
+// One line at the bottom. Optional: dots, the day's colors (null = a "no"
+// ring); undo, an action the toast offers for 8 seconds, which stop while
+// you hover or focus it; onEnd, called when that toast goes away.
+const toastState = { timer: 0, onEnd: null, listeners: null };
+function toast(message, { dots, undo, onEnd } = {}) {
   const t = $('#toast');
-  t.textContent = message;
+  clearTimeout(toastState.timer);
+  toastState.listeners?.abort();
+  toastState.listeners = null;
+  toastState.onEnd?.();
+  toastState.onEnd = onEnd ?? null;
+  t.classList.remove('show', 'has-action');
+
+  const parts = [];
+  if (dots?.length) {
+    const row = el('span', 't-dots');
+    row.setAttribute('aria-hidden', 'true');
+    dots.forEach((color, i) => {
+      const dot = el('i', color ? '' : 'ring');
+      if (color) dot.style.setProperty('--c', color);
+      dot.style.setProperty('--i', i);
+      row.append(dot);
+    });
+    parts.push(row);
+  }
+  parts.push(el('span', '', message));
+
+  const hide = () => {
+    clearTimeout(toastState.timer);
+    t.classList.remove('show', 'has-action');
+    toastState.listeners?.abort();
+    toastState.listeners = null;
+    if (t.contains(document.activeElement)) document.activeElement.blur();
+    const end = toastState.onEnd;
+    toastState.onEnd = null;
+    end?.();
+  };
+  let left = undo ? 8000 : 2600;
+  if (undo) {
+    const b = el('button', 't-undo', 'undo');
+    b.type = 'button';
+    b.addEventListener('click', () => { hide(); undo(); });
+    const time = el('i', 't-time');
+    time.setAttribute('aria-hidden', 'true');
+    time.style.setProperty('--undo-ms', `${left}ms`);
+    parts.push(b, time);
+    t.classList.add('has-action');
+  }
+  t.replaceChildren(...parts);
+  void t.offsetWidth; // restart the dot animation
   t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+
+  let started = performance.now();
+  const arm = () => { started = performance.now(); toastState.timer = setTimeout(hide, left); };
+  arm();
+  if (undo) {
+    let paused = false;
+    const pause = () => {
+      if (paused) return;
+      paused = true;
+      clearTimeout(toastState.timer);
+      left -= performance.now() - started;
+    };
+    const resume = () => {
+      if (!paused || t.matches(':hover, :focus-within')) return;
+      paused = false;
+      left = Math.max(left, 1500);
+      arm();
+    };
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    t.addEventListener('pointerenter', pause, { signal });
+    t.addEventListener('focusin', pause, { signal });
+    t.addEventListener('pointerleave', resume, { signal });
+    t.addEventListener('focusout', () => setTimeout(resume), { signal });
+    toastState.listeners = listeners;
+  }
 }
 
 /* ---------------- wiring ---------------- */
@@ -791,6 +980,7 @@ async function init() {
   const changeYear = (step) => {
     endIntro({ animate: false });
     state.example = false;
+    state.echo = null;
     state.year += step;
     render('wave');
   };
@@ -801,17 +991,22 @@ async function init() {
   $('#import-input').addEventListener('change', importBackup);
 
   state.entries = await store.getAll();
+  const today = todayKey();
   if (shouldPlayIntro({
     count: checkinCount(), introSeen: store.getPrefs().introSeen, reducedMotion: reducedMotion.matches,
   })) startIntro();
+  // first open of a new month: a look back at the last one, once
+  state.echo = monthEcho(state.entries, today, store.getPrefs().echoed);
+  if (state.echo) store.setPrefs({ echoed: state.echo.key });
   render();
   document.documentElement.dataset.ready = 'yes'; // see #boot-fail in index.html
+  if (state.echo?.year === state.year) setTimeout(() => echoMonth(state.echo), 1000); // after the grid arrives
 
   // Opening the app is the reminder: ask today's questions once per visit.
   // Not on a first visit, though: the headline's button is the invitation there.
-  const today = todayKey();
+  // Nor while last month is lighting up; the line above the grid has the button.
   const promptedKey = `nano-habits:prompted:${today}`;
-  if (checkinCount() > 0 && !state.entries[today] && !sessionStorage.getItem(promptedKey)) {
+  if (checkinCount() > 0 && !state.entries[today] && !state.echo && !sessionStorage.getItem(promptedKey)) {
     sessionStorage.setItem(promptedKey, '1');
     openCheckin(today);
   }

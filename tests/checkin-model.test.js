@@ -55,6 +55,10 @@ test('streak line', () => {
   assert.equal(streakLine(0), 'start a new streak');
   assert.equal(streakLine(1), '1-day streak');
   assert.equal(streakLine(5), '5-day streak · keep it going');
+  // after a streak ends: the run you had, if it was worth naming
+  assert.equal(streakLine(0, 12), '12 days last run · go again');
+  assert.equal(streakLine(0, 2), 'start a new streak');
+  assert.equal(streakLine(4, 12), '4-day streak · keep it going');
 });
 
 test('clampSleep keeps old or odd values on the slider', () => {

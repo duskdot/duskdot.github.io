@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  streak, habitTest, checkinTest, daysSoFar, daysLogged, moodMix, yesRate, monthlyRates, moodPatterns,
+  streak, habitTest, checkinTest, daysSoFar, daysLogged, moodMix, yesRate, monthlyRates, moodPatterns, lastRun,
 } from '../js/stats.js';
 
 const water = habitTest('water');
@@ -142,4 +142,17 @@ test('mood patterns need enough days on both sides and a clear gap', () => {
   assert.equal(found.length, 1); // exercise has only 9 "no" days; meals never answered
   assert.deepEqual(found[0], { id: 'water', on: 4, off: 2, gap: 2 });
   assert.deepEqual(moodPatterns(entries, 2026, ['water'], { minDays: 11 }), []);
+});
+
+test('last run: the most recent run before a day, within the lookback', () => {
+  const water = habitTest('water');
+  const e = {
+    '2026-12-01': { water: true }, '2026-12-02': { water: true }, '2026-12-03': { water: true },
+    '2026-12-04': { water: false },
+    '2026-12-10': { water: true }, '2026-12-11': { water: true },
+  };
+  assert.equal(lastRun(e, water, '2026-12-11'), 2);
+  assert.equal(lastRun(e, water, '2026-12-09'), 3); // skips the gap back to the 3-day run
+  assert.equal(lastRun(e, water, '2026-12-20', 5), 0); // too far back
+  assert.equal(lastRun({}, water, '2026-12-20'), 0);
 });

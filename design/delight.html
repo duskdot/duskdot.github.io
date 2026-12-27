@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano Habits · Feedback and delight</title>
+<script>
+  try {
+    if (JSON.parse(localStorage.getItem('nano-habits:prefs') || '{}').theme === 'light') {
+      document.documentElement.dataset.theme = 'light';
+    }
+  } catch {}
+</script>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  /* Prototype only: the small moments around saving and coming back.
+     Made-up data in memory; your saved data is never read or changed.
+
+     1 · save        the toast echoes your day: its colors, then one plain line
+     2 · clear       no "are you sure?" box: the dot empties, and undo waits in the toast
+     3 · 7th         a milestone: a bigger ring, one line, the stats open up
+     4 · best        a new best streak: the ring in that habit's color, one line
+     5 · back        a missed day: yesterday is offered, never counted against you
+     6 · new month   last month lights up once, with one line about it
+     When a streak ends, the habit card names the run you had, not the loss. */
+
+  /* ---------- the toast: colors of the day, a line, maybe undo ---------- */
+  .toast { display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 2rem); }
+  .toast .t-dots { display: inline-flex; gap: 3px; flex: none; }
+  .toast .t-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .toast .t-dots i.ring { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--bg) 55%, transparent); }
+  .toast.show .t-dots i { animation: t-dot 0.35s var(--ease-pop) backwards; animation-delay: calc(var(--i) * 35ms + 0.1s); }
+  @keyframes t-dot { from { transform: scale(0); } }
+  .toast.has-action { pointer-events: auto; padding-right: 0.4rem; }
+  .toast .t-undo {
+    background: color-mix(in srgb, var(--bg) 16%, transparent); color: var(--bg); border: 0;
+    padding: 0.3rem 0.8rem; font-size: 0.8rem; border-radius: 999px; font-weight: 700;
+  }
+  .toast .t-undo:hover { background: color-mix(in srgb, var(--bg) 26%, transparent); }
+  /* how long undo has left; it stops while you hover or focus the toast */
+  .toast .t-time {
+    position: absolute; left: 14px; right: 14px; bottom: 3px; height: 2px; border-radius: 2px;
+    background: color-mix(in srgb, var(--bg) 40%, transparent); transform-origin: left;
+    animation: t-time var(--undo-ms, 8000ms) linear forwards;
+  }
+  .toast:hover .t-time, .toast:focus-within .t-time { animation-play-state: paused; }
+  @keyframes t-time { to { transform: scaleX(0); } }
+
+  /* ---------- the dot ---------- */
+  /* milestone: two rings, a little slower, in the color that earned it */
+  .cell.burst.big::before {
+    box-shadow: 0 0 0 2px var(--ring, var(--accent)), 0 0 0 7px color-mix(in srgb, var(--ring, var(--accent)) 35%, transparent);
+    animation-duration: 0.95s;
+  }
+  /* cleared: the dot leaves a dashed outline behind for a moment */
+  .cell.cleared::before {
+    content: ""; width: var(--dot); height: var(--dot); border-radius: 50%; pointer-events: none;
+    border: 1.5px dashed var(--muted); box-sizing: border-box;
+    animation: cleared 0.5s var(--ease-standard) both;
+  }
+  @keyframes cleared { from { transform: scale(1.5); opacity: 0; } }
+  /* yesterday, still open: a soft ring that breathes twice, then stays */
+  .cell.nudge::before {
+    content: ""; width: var(--dot); height: var(--dot); border-radius: 50%; pointer-events: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent);
+    animation: nudge 1.4s var(--ease-standard) 0.6s 2 both;
+  }
+  @keyframes nudge { 50% { transform: scale(1.45); opacity: 0.3; } }
+
+  /* ---------- new month: last month lights up, the rest steps back ---------- */
+  .grid.echoing .ribbon, .grid.settling .ribbon { transition: opacity 0.6s var(--ease-standard); }
+  .grid.echoing .ribbon:not(.echo) { opacity: 0.3; }
+  .ribbon.echo { animation: echo 0.7s var(--ease-standard) both; animation-delay: calc(var(--i) * 28ms + 0.2s); }
+  @keyframes echo { 45% { filter: brightness(1.35); box-shadow: 0 0 12px var(--c, transparent); } }
+
+  /* stats opening on the 7th check-in */
+  .warmup-dots i.on.last { animation: dot-pop 0.45s var(--ease-pop) 0.5s backwards; }
+  .stats-open { animation: rise 0.5s var(--ease-in-place) backwards; display: grid; gap: 4px; }
+  .stats-open b { font-size: 1.05rem; }
+  .stats-open span { color: var(--muted); font-size: 0.84rem; }
+
+  /* the habit card words when a streak ends */
+  .words { display: grid; gap: 8px; font-size: 0.84rem; }
+  .words .pair { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .words s { color: var(--muted); }
+  .words .ck-streak { display: inline-flex; gap: 6px; align-items: center; }
+  .words .ck-streak i { width: 7px; height: 7px; border-radius: 50%; background: var(--h-water); }
+
+  /* ---------- prototype controls ---------- */
+  .proto {
+    display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; justify-content: center;
+    padding: 10px 12px; border-radius: 16px; border: 1px dashed var(--muted);
+    font-size: 0.72rem; color: var(--muted);
+  }
+  .proto button { font-size: 0.72rem; padding: 4px 9px; }
+  .proto button[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 14%, transparent); }
+  .note { font-size: 0.78rem; color: var(--muted); min-height: 1.2em; margin: 0; }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <h1>nano habits</h1>
+    </div>
+  </header>
+
+  <main>
+    <div class="proto" role="group" aria-label="Prototype moments">
+      <span>moment</span>
+      <button type="button" data-scene="save">1 · save</button>
+      <button type="button" data-scene="clear">2 · clear</button>
+      <button type="button" data-scene="seven">3 · 7th check-in</button>
+      <button type="button" data-scene="best">4 · best streak</button>
+      <button type="button" data-scene="back">5 · back after a gap</button>
+      <button type="button" data-scene="month">6 · new month</button>
+    </div>
+    <p class="note" id="note"></p>
+
+    <section class="hello" id="hello" aria-live="polite"></section>
+
+    <section class="toolbar" aria-label="Grid controls">
+      <div class="year-nav">
+        <button class="icon" type="button" aria-label="Previous year" disabled><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6"/></svg></button>
+        <span id="year-label"></span>
+        <button class="icon" type="button" aria-label="Next year" disabled><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></button>
+      </div>
+    </section>
+
+    <section class="grid-wrap">
+      <div id="grid" class="grid" aria-label="Your year, one dot per day"></div>
+    </section>
+
+    <section id="stats-slot"></section>
+
+    <section class="words" aria-label="Streak words">
+      <span class="note">when a streak ends, the habit card says</span>
+      <div class="pair">
+        <s>start a new streak</s>
+        <span aria-hidden="true">→</span>
+        <span class="ck-streak"><i></i><b>12 days</b> last run · go again</span>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script type="module">
+  import { lensById } from '../js/lenses.js';
+  import { ribbonSegments } from '../js/ribbons.js';
+  import { gridArea, dayLabel } from '../js/grid-layout.js';
+  import { waveDelay } from '../js/motion.js';
+  import { QUESTIONS, HABITS } from '../js/questions.js';
+  import { answerColor, answerLabel } from '../js/checkin-model.js';
+  import { streak, habitTest } from '../js/stats.js';
+  import { MONTH_NAMES, toKey, todayKey, addDays, daysInMonth, formatShort } from '../js/dates.js';
+
+  const mood = lensById('mood');
+  const wide = matchMedia('(min-width: 721px)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const today = todayKey();
+  const yesterday = addDays(today, -1);
+  const year = Number(today.slice(0, 4));
+  const thisMonth = Number(today.slice(5, 7)) - 1;
+  const lastMonth = (thisMonth + 11) % 12;
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+  const wait = (ms) => (reduced.matches ? Promise.resolve() : new Promise((r) => setTimeout(r, ms)));
+  const short = (key) => formatShort(key).toLowerCase();
+
+  /* ---------- made-up data ---------- */
+
+  // A lived-in year with every question answered. Water is kept off for a while
+  // before the last 11 days, so a 12th day is a new best.
+  function livedYear(until, waterRun = false) {
+    let seed = 7;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const out = {};
+    let m = 3;
+    for (let k = `${year}-01-01`; k <= until; k = addDays(k, 1)) {
+      if (rand() < 0.06) continue;
+      if (rand() < 0.35) m = Math.min(5, Math.max(1, m + (rand() < 0.5 + (3.6 - m) * 0.2 ? 1 : -1)));
+      const a = { mood: m, energy: Math.min(5, Math.max(1, m + (rand() < 0.5 ? 0 : rand() < 0.5 ? 1 : -1))), sleepHours: 5.5 + Math.round(rand() * 6) / 2 };
+      for (const q of HABITS) a[q.id] = rand() < 0.62;
+      if (waterRun && Number(k.slice(8)) % 9 === 0) a.water = false; // no long water runs before the recent one
+      out[k] = a;
+    }
+    if (!waterRun) return out;
+    for (let i = 1; i <= 11; i++) {
+      const k = addDays(today, -i);
+      if (k <= until) out[k] = { ...(out[k] ?? { mood: 4, energy: 3, sleepHours: 7 }), water: true };
+    }
+    const k12 = addDays(today, -12);
+    if (out[k12]) out[k12].water = false;
+    return out;
+  }
+
+  const TODAY_ANSWERS = { mood: 5, energy: 4, wokeOnTime: true, sleepHours: 7.5, water: true, exercise: true, meals: true, screen: false, connect: true };
+
+  const SCENES = {
+    save: () => livedYear(yesterday),
+    clear: () => livedYear(today),
+    seven: () => Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [addDays(today, -i), { mood: [4, 3, 4, 5, 3, 4][i - 1], water: true }])),
+    best: () => livedYear(yesterday, true),
+    back: () => { const d = livedYear(addDays(today, -2)); return d; },
+    month: () => livedYear(today),
+  };
+
+  const state = { scene: 'save', data: {}, done: false };
+
+  /* ---------- the grid ---------- */
+
+  function look(key, first) {
+    if (key > today) return { kind: 'future' };
+    if (!first || key < first) return { kind: 'before' };
+    const a = state.data[key];
+    if (!a) return { kind: 'empty' };
+    return mood.look(a) ?? { kind: 'logged' };
+  }
+
+  // fx: { pop: key, big: color } | { cleared: key } | { nudge: key } | { echo: month }
+  function drawGrid(fx = {}) {
+    const first = Object.keys(state.data).sort()[0];
+    const place = (n, m, d, span = 1) => { Object.assign(n.style, gridArea(m, d, span, wide.matches)); return n; };
+    const grid = $('grid');
+    grid.classList.toggle('sideways', wide.matches);
+    grid.classList.toggle('echoing', fx.echo !== undefined);
+    grid.classList.remove('settling');
+    const frag = document.createDocumentFragment();
+    MONTH_NAMES.forEach((name, i) => {
+      const s = name.slice(0, 3).toLowerCase();
+      frag.append(place(el('div', `month${i === thisMonth ? ' now' : ''}`, wide.matches ? s : s[0]), i, 0));
+    });
+    for (let d = 1; d <= 31; d++) frag.append(place(el('div', 'daynum', dayLabel(d)), -1, d));
+    for (let m = 0; m < 12; m++) {
+      const keys = [];
+      for (let d = 1; d <= daysInMonth(year, m); d++) keys.push(toKey(year, m, d));
+      const looks = keys.map((k) => look(k, first));
+      const popAt = fx.pop && keys.indexOf(fx.pop);
+      for (const seg of ribbonSegments(looks)) {
+        const rb = place(el('div', `ribbon ${seg.kind}`), m, seg.start + 1, seg.length);
+        rb.setAttribute('aria-hidden', 'true');
+        if (seg.color) rb.style.setProperty('--c', seg.color);
+        rb.style.setProperty('--d', `${waveDelay(m, seg.start + 1, wide.matches, 160)}ms`);
+        if (popAt >= seg.start && popAt < seg.start + seg.length) rb.classList.add('pop');
+        if (fx.echo === m) { rb.classList.add('echo'); rb.style.setProperty('--i', seg.start); }
+        frag.append(rb);
+      }
+      keys.forEach((key, i) => {
+        const cell = place(el('button', 'cell'), m, i + 1);
+        cell.type = 'button';
+        cell.dataset.date = key;
+        cell.disabled = key > today;
+        if (key === today) cell.classList.add('today');
+        if (key === fx.pop) {
+          cell.classList.add('burst');
+          if (fx.big) { cell.classList.add('big'); cell.style.setProperty('--ring', fx.big); }
+        }
+        if (key === fx.cleared) cell.classList.add('cleared');
+        if (key === fx.nudge) cell.classList.add('nudge');
+        cell.setAttribute('aria-label', formatShort(key));
+        frag.append(cell);
+      });
+    }
+    grid.replaceChildren(frag);
+    $('year-label').textContent = year;
+  }
+
+  /* ---------- the toast ---------- */
+
+  let toastTimer;
+  function toast({ text, dots, undo }) {
+    const t = $('toast');
+    clearTimeout(toastTimer);
+    t.classList.remove('show', 'has-action');
+    const parts = [];
+    if (dots) {
+      const row = el('span', 't-dots');
+      row.setAttribute('aria-hidden', 'true');
+      dots.forEach((c, i) => {
+        const d = el('i', c ? '' : 'ring');
+        if (c) d.style.setProperty('--c', c);
+        d.style.setProperty('--i', i);
+        row.append(d);
+      });
+      parts.push(row);
+    }
+    parts.push(el('span', '', text));
+    let ms = 2600;
+    if (undo) {
+      ms = 8000;
+      const b = el('button', 't-undo', 'undo');
+      b.type = 'button';
+      b.addEventListener('click', () => { hide(); undo(); });
+      const bar = el('i', 't-time');
+      bar.style.setProperty('--undo-ms', `${ms}ms`);
+      parts.push(b, bar);
+      t.classList.add('has-action');
+    }
+    t.replaceChildren(...parts);
+    void t.offsetWidth; // restart the dot animation
+    t.classList.add('show');
+    // undo doesn't run out while you're on it (hover or keyboard focus)
+    const hide = () => { clearTimeout(toastTimer); t.classList.remove('show', 'has-action'); };
+    const arm = (left) => { clearTimeout(toastTimer); toastTimer = setTimeout(hide, left); };
+    arm(ms);
+    if (undo) {
+      let started = performance.now();
+      let left = ms;
+      const pause = () => { clearTimeout(toastTimer); left -= performance.now() - started; };
+      const resume = () => { started = performance.now(); arm(Math.max(left, 1500)); };
+      t.onmouseenter = pause; t.onfocusin = pause;
+      t.onmouseleave = resume; t.onfocusout = resume;
+    } else {
+      t.onmouseenter = t.onfocusin = t.onmouseleave = t.onfocusout = null;
+    }
+  }
+
+  // the day's colors in check-in order: mood, energy, sleep, then the habits ("no" is a ring)
+  function dayDots(a) {
+    return QUESTIONS.filter((q) => q.type !== 'text' && a[q.id] !== undefined).map((q) => answerColor(q, a[q.id]));
+  }
+
+  function dayLine(a) {
+    const yes = HABITS.filter((q) => a[q.id] === true).length;
+    const bits = [];
+    if (a.mood) bits.push(answerLabel(QUESTIONS[0], a.mood));
+    if (a.sleepHours) bits.push(`${a.sleepHours}h of sleep`);
+    bits.push(`${yes} of ${HABITS.length} habits`);
+    return bits.join(', ');
+  }
+
+  /* ---------- saving: what's worth a word ---------- */
+
+  const COUNT_WORDS = { 7: 'seven check-ins. your stats are open.', 30: "thirty check-ins. that's a month of dots.", 100: 'a hundred check-ins.', 365: 'a whole year of dots.' };
+
+  function milestone(before, after) {
+    const n = Object.keys(after).length;
+    if (COUNT_WORDS[n] && n > Object.keys(before).length) return { text: COUNT_WORDS[n], color: 'var(--accent)' };
+    // a new best for a habit: only from 5 days up, and only the longest one
+    let top = null;
+    for (const q of HABITS) {
+      const was = streak(before, habitTest(q.id), today).best;
+      const now = streak(after, habitTest(q.id), today);
+      if (now.current >= 5 && now.current > was && (!top || now.current > top.days)) top = { q, days: now.current };
+    }
+    if (top) return { text: `${top.q.habit.toLowerCase()}, ${top.days} days in a row. your longest yet.`, color: `var(--h-${top.q.id})` };
+    return null;
+  }
+
+  async function save(key, answers) {
+    const before = state.data;
+    state.data = { ...before, [key]: answers };
+    if (!reduced.matches) navigator.vibrate?.(12); // Android only; a single short tick
+    const mark = milestone(before, state.data);
+    state.done = true;
+    hello();
+    drawGrid({ pop: key, big: mark?.color });
+    stats(Boolean(mark && COUNT_WORDS[Object.keys(state.data).length]));
+    await wait(450);
+    if (mark) toast({ text: mark.text, dots: [mark.color] });
+    else toast({ text: key === today ? `saved. ${dayLine(answers)}.` : `saved ${short(key)}.`, dots: dayDots(answers) });
+  }
+
+  function clear(key) {
+    const kept = state.data[key];
+    if (!kept) return;
+    const { [key]: _, ...rest } = state.data;
+    state.data = rest;
+    drawGrid({ cleared: key });
+    toast({
+      text: `cleared ${short(key)}.`,
+      undo: () => {
+        state.data = { ...state.data, [key]: kept };
+        drawGrid({ pop: key });
+        setTimeout(() => toast({ text: `${short(key)} is back.`, dots: dayDots(kept) }), reduced.matches ? 0 : 400);
+      },
+    });
+  }
+
+  /* ---------- the line above the grid ---------- */
+
+  function hello() {
+    const box = $('hello');
+    const parts = [];
+    const actions = el('div', 'hello-actions');
+    const button = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+    const s = state.scene;
+    if (s === 'month') {
+      const days = Object.keys(state.data).filter((k) => Number(k.slice(5, 7)) - 1 === lastMonth);
+      const counts = [0, 0, 0, 0, 0, 0];
+      days.forEach((k) => counts[state.data[k].mood]++);
+      const top = counts.indexOf(Math.max(...counts));
+      const h = el('h2');
+      h.append(`${MONTH_NAMES[lastMonth].toLowerCase()}, `, el('em', '', 'in dots'), '.');
+      parts.push(h, el('p', '', `mostly ${QUESTIONS[0].options[top - 1].label} days. ${days.length} of ${daysInMonth(year, lastMonth)} checked in.`));
+      actions.append(button('ghost peek', 'see it again', echoMonth));
+    } else if (s === 'back' && !state.data[yesterday]) {
+      parts.push(el('h2', '', "yesterday's still open."));
+      parts.push(el('p', '', 'add it while you remember, or just do today.'));
+      actions.append(
+        button('primary', 'check in for today', () => save(today, TODAY_ANSWERS)),
+        button('ghost', 'fill in yesterday', () => save(yesterday, { mood: 3, energy: 3, sleepHours: 6.5, water: true, exercise: false, meals: true, screen: true, connect: false, wokeOnTime: true })),
+      );
+    } else if (s === 'clear') {
+      parts.push(el('p', '', 'tap any past dot to clear it. in the app this is the "clear day" button in the day view.'));
+    } else if (!state.data[today]) {
+      parts.push(el('h2', '', "today's still open."));
+      actions.append(button('primary', 'check in for today', () => save(today, TODAY_ANSWERS)));
+    }
+    if (actions.children.length) parts.push(actions);
+    box.hidden = !parts.length;
+    box.replaceChildren(...parts);
+  }
+
+  function stats(opened = false) {
+    const n = Object.keys(state.data).length;
+    const slot = $('stats-slot');
+    if (n >= 7 && state.scene === 'seven') {
+      const row = el('div', 'warmup');
+      const dots = el('div', 'warmup-dots');
+      for (let i = 0; i < 7; i++) dots.append(el('i', `on${i === 6 && opened ? ' last' : ''}`));
+      row.append(el('span', '', 'seven check-ins.'), dots);
+      const open = el('div', 'stats-open');
+      open.style.animationDelay = opened ? '1.1s' : '0s';
+      open.append(el('b', '', 'stats'), el('span', '', '(prototype) the full stats section rises in here, counting up.'));
+      slot.replaceChildren(row, open);
+    } else if (n < 7) {
+      const row = el('div', 'warmup');
+      row.append(el('span', '', `stats start after 7 check-ins. ${7 - n} to go.`));
+      const dots = el('div', 'warmup-dots');
+      for (let i = 0; i < 7; i++) dots.append(el('i', i < n ? 'on' : ''));
+      row.append(dots);
+      slot.replaceChildren(row);
+    } else {
+      slot.replaceChildren();
+    }
+  }
+
+  // Bring last month into view, light it up once, then let the rest of the year come back.
+  let echoTimer;
+  async function echoMonth() {
+    clearTimeout(echoTimer);
+    const mid = document.querySelector(`.cell[data-date="${toKey(year, lastMonth, 15)}"]`);
+    const r = mid?.getBoundingClientRect();
+    if (r && (r.top < 0 || r.bottom > innerHeight)) {
+      mid.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'auto' : 'smooth' });
+      await wait(450);
+    }
+    drawGrid({ echo: lastMonth });
+    echoTimer = setTimeout(() => $('grid').classList.replace('echoing', 'settling'), reduced.matches ? 2500 : 2600);
+  }
+
+  /* ---------- scenes ---------- */
+
+  const NOTES = {
+    save: 'the toast shows your day in its colors, then one plain line. on android the phone ticks once.',
+    clear: 'no "are you sure?" box. undo stays 8 seconds, and waits while you hover or focus it.',
+    seven: 'the 7th dot gets a bigger ring, one line, and the stats open up.',
+    best: "water has been 11 days in a row, your longest. check in and it's 12.",
+    back: 'yesterday was missed. it gets a soft ring and an offer, nothing about the gap.',
+    month: `pretend it's the first open of a new month: last month lights up once.`,
+  };
+
+  async function play(scene) {
+    state.scene = scene;
+    state.data = SCENES[scene]();
+    state.done = false;
+    document.querySelectorAll('[data-scene]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scene === scene)));
+    history.replaceState(null, '', `#${scene}`);
+    $('note').textContent = NOTES[scene];
+    $('toast').classList.remove('show', 'has-action');
+    hello();
+    stats();
+    drawGrid({ nudge: scene === 'back' ? yesterday : undefined });
+    if (scene === 'month') echoMonth();
+  }
+
+  $('grid').addEventListener('click', (e) => {
+    const cell = e.target.closest('.cell');
+    if (!cell || cell.disabled) return;
+    if (state.scene === 'clear') clear(cell.dataset.date);
+  });
+  document.querySelectorAll('[data-scene]').forEach((b) => b.addEventListener('click', () => play(b.dataset.scene)));
+  wide.addEventListener('change', () => drawGrid());
+  play(SCENES[location.hash.slice(1)] ? location.hash.slice(1) : 'save');
+</script>
+</body>
+</html>
