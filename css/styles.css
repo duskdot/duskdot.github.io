@@ -196,6 +196,47 @@ main {
   flex-wrap: wrap;
 }
 .year-nav { display: flex; align-items: center; gap: 0.5rem; }
+.toolbar { min-height: 36px; }
+
+/* ---------- first visit (js/first-visit.js): a headline, not a card ---------- */
+
+.hello { display: grid; gap: 6px; padding-top: 0.4rem; }
+.hello h2 { font-size: clamp(1.45rem, 4.5vw, 2rem); letter-spacing: -0.02em; line-height: 1.15; font-weight: 800; }
+.hello h2 em { font-style: normal; color: var(--accent); }
+.hello p { margin: 0; color: var(--muted); font-size: 0.88rem; max-width: 46ch; }
+.hello h2, .hello p { animation: rise 0.45s var(--ease-in-place) backwards; }
+.hello p { animation-delay: 0.06s; }
+.hello-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.hello-actions:empty { display: none; }
+.peek { color: var(--muted); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.peek[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--m3) 18%, transparent); }
+.peek-dots { display: inline-flex; gap: 2px; }
+.peek-dots i { width: 6px; height: 6px; border-radius: 50%; }
+
+.lenses.fresh { animation: rise 0.45s var(--ease-in-place) 0.5s backwards; }
+.lens-hint { margin: 2px 0 0; font-size: 0.76rem; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.lens-hint::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+
+/* Stats wait for a week of check-ins */
+.warmup { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 0.84rem; padding: 0.2rem 0; }
+.warmup span { color: var(--muted); }
+.warmup-dots { display: flex; gap: 6px; }
+.warmup-dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--empty); }
+.warmup-dots i.on { background: var(--accent); box-shadow: var(--glow) var(--accent); }
+
+/* Phones: until today is done, the main button sits at the bottom, in thumb reach. */
+.dock { display: none; }
+@media (max-width: 720px) {
+  .dock:not([hidden]) {
+    display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
+    padding: 28px 16px calc(14px + env(safe-area-inset-bottom));
+    background: linear-gradient(to bottom, transparent, var(--bg) 45%);
+    animation: rise 0.35s var(--ease-in-place) backwards;
+  }
+  .dock button { width: 100%; padding: 0.85rem; font-size: 0.95rem; }
+  body.docked main { padding-bottom: 6.5rem; }
+  .hello-main { display: none; } /* it's in the dock instead */
+}
 #year-label { font-weight: 700; font-size: 1.15rem; min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; }
 /* ---------- lens chips: what the grid's colors show ---------- */
 
@@ -270,6 +311,8 @@ main {
 .ribbon.fill { background: var(--c); box-shadow: var(--glow) var(--c), var(--fill-edge); }
 .ribbon.ring { background: transparent; box-shadow: inset 0 0 0 1.5px var(--no-ring); }
 .ribbon.logged { background: var(--logged); }
+/* Days before your first check-in: quieter than a missed day. */
+.ribbon.before { opacity: 0.4; }
 /* Days still to come: a tiny dot, so "not yet" never looks like "missed". */
 .ribbon.future { background: none; display: grid; place-items: center; }
 .ribbon.future::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--logged); }
@@ -302,14 +345,26 @@ main {
 @keyframes dot-in { from { opacity: 0; transform: scale(0.55); } }
 .grid.wave .ribbon { animation: dot-wave 0.24s var(--ease-standard) backwards; animation-delay: var(--d, 0ms); }
 @keyframes dot-wave { from { opacity: 0.15; transform: scale(0.85); } }
-.ribbon.pop { animation: dot-pop 0.45s var(--ease-pop) 0.25s backwards; }
+/* The pop waits for the check-in to close, and for the scroll to today if there was one. */
+.ribbon.pop { animation: dot-pop 0.45s var(--ease-pop) var(--pop-delay, 0.25s) backwards; }
 @keyframes dot-pop { 0% { transform: scale(0.6); } 55% { transform: scale(1.2); } 100% { transform: none; } }
 .cell.burst::before {
   content: ""; width: var(--dot); height: var(--dot); border-radius: 50%; pointer-events: none;
   box-shadow: 0 0 0 2px var(--accent);
-  animation: ring-out 0.6s var(--ease-standard) 0.25s both;
+  animation: ring-out 0.6s var(--ease-standard) var(--pop-delay, 0.25s) both;
 }
 @keyframes ring-out { from { transform: scale(1); opacity: 0.9; } to { transform: scale(2.4); opacity: 0; } }
+
+/* The example year: muted, and its dots drain away when you go back to yours. */
+.grid.example { filter: saturate(0.6); }
+.grid.drain .ribbon { animation: dot-out 0.32s var(--ease-standard) forwards; animation-delay: var(--d, 0ms); }
+@keyframes dot-out { to { opacity: 0; transform: scale(0.5); } }
+.ex-tag {
+  display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px;
+  font-size: 0.74rem; color: var(--ink); background: color-mix(in srgb, var(--m5) 16%, transparent);
+  animation: rise 0.3s var(--ease-in-place) backwards;
+}
+.ex-tag i { width: 7px; height: 7px; border-radius: 50%; background: var(--m5); }
 
 .legend {
   display: flex;
@@ -325,6 +380,7 @@ main {
 .legend i.ring { background: transparent; box-shadow: inset 0 0 0 1.5px var(--no-ring); }
 .legend i.future { box-shadow: none; display: inline-grid; place-items: center; }
 .legend b { color: var(--ink); font-weight: 600; margin-left: 2px; font-variant-numeric: tabular-nums; }
+.legend i.before { background: var(--empty); box-shadow: none; }
 .legend i.future::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
 
 /* ---------- stats (see design/stats.html): rows on laptops, stacked cards on phones ---------- */

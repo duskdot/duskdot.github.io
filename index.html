@@ -32,7 +32,7 @@
   </header>
 
   <main>
-    <p class="tagline">one tiny check-in a day. watch your year flow.</p>
+    <section id="hello" class="hello" aria-live="polite" hidden></section>
 
     <section class="toolbar" aria-label="Grid controls">
       <div class="year-nav">
@@ -40,6 +40,7 @@
         <span id="year-label" aria-live="polite"></span>
         <button id="next-year" class="icon" type="button" aria-label="Next year"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></button>
       </div>
+      <div id="ex-slot" role="status"></div>
     </section>
 
     <section class="lenses" aria-label="What the colors show">
@@ -51,6 +52,7 @@
         <span id="lens-habit-label">habits</span>
         <div id="lens-habits" class="chips" role="radiogroup" aria-labelledby="lens-habit-label"></div>
       </div>
+      <p id="lens-hint" class="lens-hint" hidden>tap a chip to color the year by mood, sleep or one habit.</p>
     </section>
 
     <section class="grid-wrap">
@@ -70,6 +72,10 @@
       </div>
     </section>
   </main>
+
+  <div id="dock" class="dock" hidden>
+    <button id="dock-btn" class="primary" type="button">check in for today</button>
+  </div>
 
   <dialog id="checkin" class="checkin" aria-label="Daily check-in"></dialog>
 
