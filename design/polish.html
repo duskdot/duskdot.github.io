@@ -10,6 +10,7 @@
   <script>
     // Prototype: the real app page, plus design/polish.css + polish.js when "polished" is on.
     if (location.hash !== '#now') document.documentElement.classList.add('polish');
+    document.documentElement.dataset.font = localStorage.getItem('proto-font') || 'system';
     // Apply the saved theme before first paint, so light-mode users don't see a dark flash.
     try {
       if ((JSON.parse(localStorage.getItem('nano-habits:prefs')) || {}).theme === 'light') {
@@ -95,6 +96,12 @@
     <a class="button" href="#polish" data-look="polish">polished</a>
     <button type="button" id="replay">replay intro</button>
     <button type="button" id="try-pop" class="only-polish">check-in pop</button>
+    <span class="sep"></span>
+    <span>font</span>
+    <button type="button" data-font="system">system</button>
+    <button type="button" data-font="recursive">recursive</button>
+    <button type="button" data-font="commit">commit</button>
+    <button type="button" data-font="geist">geist</button>
   </div>
   <script type="module" src="polish.js"></script>
 </body>

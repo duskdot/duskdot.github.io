@@ -11,6 +11,19 @@ document.querySelectorAll('[data-look]').forEach((a) =>
 addEventListener('hashchange', () => location.reload());
 $('#replay').addEventListener('click', () => location.reload());
 
+// Font candidates: remembered across reloads (prototype only).
+function showFont() {
+  document.querySelectorAll('[data-font]').forEach((b) => {
+    if (b !== root) b.setAttribute('aria-current', String(b.dataset.font === root.dataset.font));
+  });
+}
+document.querySelectorAll('button[data-font]').forEach((b) => b.addEventListener('click', () => {
+  root.dataset.font = b.dataset.font;
+  localStorage.setItem('proto-font', b.dataset.font);
+  showFont();
+}));
+showFont();
+
 /* ---------- icons for the text-glyph buttons ---------- */
 
 const ICONS = {

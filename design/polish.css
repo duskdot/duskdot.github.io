@@ -12,6 +12,7 @@
 .proto .button, .proto button { font-size: 0.75rem; padding: 4px 10px; text-decoration: none; }
 .proto [aria-current="true"] { border-color: var(--ink); color: var(--ink); background: var(--raised); }
 .proto .only-polish { display: none; }
+.proto .sep { width: 1px; height: 16px; background: var(--line); }
 .polish .proto .only-polish { display: inline-flex; }
 main { padding-bottom: 6rem; }
 
@@ -160,3 +161,25 @@ main { padding-bottom: 6rem; }
   width: 36px; height: 36px; padding: 0; border-radius: 50%;
 }
 .polish .data .ui-ico { width: 16px; height: 16px; }
+
+/* ==========================================================================
+   4. Font candidates (self-hosted, OFL; switch in the prototype bar)
+   ========================================================================== */
+@font-face {
+  font-family: "Recursive"; src: url(fonts/recursive-latin-full-normal.woff2) format("woff2");
+  font-weight: 300 1000; font-style: oblique 0deg 15deg; font-display: swap;
+}
+@font-face {
+  font-family: "Commit Mono"; src: url(fonts/commit-mono-latin-wght-normal.woff2) format("woff2");
+  font-weight: 200 700; font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono"; src: url(fonts/geist-mono-latin-wght-normal.woff2) format("woff2");
+  font-weight: 100 900; font-display: swap;
+}
+:root[data-font="recursive"] {
+  --mono: "Recursive", ui-monospace, Menlo, monospace;
+  font-variation-settings: "MONO" 1, "CASL" 0.5;
+}
+:root[data-font="commit"] { --mono: "Commit Mono", ui-monospace, Menlo, monospace; }
+:root[data-font="geist"] { --mono: "Geist Mono", ui-monospace, Menlo, monospace; }
