@@ -261,6 +261,7 @@ main {
 .chip:hover { color: var(--ink); }
 .chip[aria-checked="true"] {
   color: var(--ink);
+  border-color: color-mix(in srgb, var(--c) 60%, transparent); /* not by color alone: an edge too */
   background: color-mix(in srgb, var(--c) 20%, transparent);
   box-shadow: 0 0 18px -8px var(--c);
 }
@@ -343,7 +344,7 @@ main {
 .cell:disabled { cursor: default; opacity: 1; }
 .cell.today::after { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink); }
 .cell:focus-visible { outline: none; }
-.cell:focus-visible::after { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.cell:focus-visible::after { outline: 2px dashed var(--ink); outline-offset: 4px; } /* dashed: unlike the open day's solid ring */
 
 /* Motion (js/motion.js decides which): the year arrives in a quick diagonal wave,
    ripples when the lens or year changes, and today's dot pops after a check-in. */
@@ -597,7 +598,7 @@ dialog.checkin::backdrop { background: rgba(6, 7, 14, 0.6); backdrop-filter: blu
   padding: 12px 14px; border-radius: 16px; background: var(--raised);
   transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
-.ck-opt[aria-checked="true"] {
+.ck-opt[aria-pressed="true"] {
   border-color: var(--c);
   box-shadow: inset 0 0 0 1px var(--c), var(--glow) var(--c);
   transform: scale(1.02);
@@ -706,7 +707,7 @@ dialog.checkin::backdrop { background: rgba(6, 7, 14, 0.6); backdrop-filter: blu
   font: inherit; color: var(--ink); width: 100%;
   border: 1px solid var(--line); background: var(--raised); border-radius: 14px; padding: 12px 14px;
 }
-.ck-note:focus { border-color: var(--accent); outline: none; }
+.ck-note:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
 
 .ck-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 22px 22px; }
 .ck-foot .ghost:not(.danger) { color: var(--muted); }

@@ -44,6 +44,13 @@ function sameAnswers(a, b) {
   return true;
 }
 
+// An arrow that's for the eye only, so "yes →" is read as "yes".
+function arrow(char) {
+  const a = el('span', '', char);
+  a.setAttribute('aria-hidden', 'true');
+  return a;
+}
+
 // onClosed(date): after the dialog closes, so the app can put focus somewhere useful
 export function createCheckin(dialog, { onClosed } = {}) {
   const ambient = el('div', 'ck-ambient');
@@ -93,6 +100,8 @@ export function createCheckin(dialog, { onClosed } = {}) {
   }
 
   dialog.addEventListener('cancel', (e) => { e.preventDefault(); requestClose(); });
+  // Chrome closes a dialog on a second quick Esc without a cancel event; tidy up anyway.
+  dialog.addEventListener('close', () => { if (s) close(); });
 
   /* ---------- moving around ---------- */
 
@@ -148,6 +157,7 @@ export function createCheckin(dialog, { onClosed } = {}) {
     row.lastChild.setAttribute('aria-label', 'Close check-in');
 
     const ribbon = el('div', 'ck-ribbon');
+    ribbon.setAttribute('role', 'group');
     ribbon.setAttribute('aria-label', "Today's answers");
     QUESTIONS.forEach((q, k) => {
       const v = s.answers[q.id];
@@ -159,7 +169,10 @@ export function createCheckin(dialog, { onClosed } = {}) {
         if (c) seg.style.setProperty('--c', c);
         state = answerLabel(q, v);
       }
-      if (k === s.i) seg.classList.add('cur');
+      if (k === s.i) {
+        seg.classList.add('cur');
+        seg.setAttribute('aria-current', 'step');
+      }
       seg.setAttribute('aria-label', `Question ${k + 1}, ${shortName(q)}: ${state}`);
       ribbon.append(seg);
     });
@@ -243,16 +256,17 @@ export function createCheckin(dialog, { onClosed } = {}) {
   /* ---------- answer widgets ---------- */
 
   function scaleWidget(q) {
+    // Plain buttons, not radios: picking one moves on to the next question,
+    // and the number keys pick directly.
     const box = el('div', 'ck-scale');
-    box.setAttribute('role', 'radiogroup');
+    box.setAttribute('role', 'group');
     box.setAttribute('aria-labelledby', 'ck-q');
     for (const o of [...q.options].reverse()) { // best answer on top
       const opt = button('ck-opt', '', () => {
-        box.querySelectorAll('.ck-opt').forEach((x) => x.setAttribute('aria-checked', String(x === opt)));
+        box.querySelectorAll('.ck-opt').forEach((x) => x.setAttribute('aria-pressed', String(x === opt)));
         answer(q, o.value);
       });
-      opt.setAttribute('role', 'radio');
-      opt.setAttribute('aria-checked', String(s.answers[q.id] === o.value));
+      opt.setAttribute('aria-pressed', String(s.answers[q.id] === o.value));
       opt.dataset.value = o.value;
       opt.style.setProperty('--c', answerColor(q, o.value));
       if (q.id === 'energy') {
@@ -293,6 +307,7 @@ export function createCheckin(dialog, { onClosed } = {}) {
     orb.innerHTML = iconSvg(q.id);
     const { days = 0, last = 0 } = s.streaks[q.id] ?? {};
     const streak = el('span', 'ck-streak');
+    streak.id = 'ck-streak';
     const lead = days ? `${days}-day` : last >= 3 ? `${last} days` : '';
     const words = streakLine(days, last);
     if (lead) streak.append(el('i'), el('b', '', lead), words.slice(lead.length));
@@ -385,8 +400,11 @@ export function createCheckin(dialog, { onClosed } = {}) {
     card.addEventListener('contextmenu', (e) => e.preventDefault()); // long-press on touch screens
 
     const btns = el('div', 'ck-yn');
-    const no = button('ck-no', '← no', () => fling(false));
-    const yes = button('ck-yes', 'yes →', () => fling(true));
+    const no = button('ck-no', '', () => fling(false));
+    const yes = button('ck-yes', '', () => fling(true));
+    no.append(arrow('←'), 'no');
+    yes.append('yes', arrow('→'));
+    for (const b of [no, yes]) b.setAttribute('aria-describedby', 'ck-streak');
     no.setAttribute('aria-pressed', String(s.answers[q.id] === false));
     yes.setAttribute('aria-pressed', String(s.answers[q.id] === true));
     btns.append(no, yes);
@@ -409,6 +427,7 @@ export function createCheckin(dialog, { onClosed } = {}) {
     const range = el('input');
     Object.assign(range, { type: 'range', min: SLEEP.min, max: SLEEP.max, step: 0.5, value: start });
     range.setAttribute('aria-label', 'Hours of sleep');
+    range.setAttribute('aria-valuetext', `${start} hours`);
     const ticks = el('div', 'ck-ticks');
     ticks.setAttribute('aria-hidden', 'true');
     for (let h = SLEEP.min; h <= SLEEP.max; h++) {
@@ -423,6 +442,7 @@ export function createCheckin(dialog, { onClosed } = {}) {
       box.style.setProperty('--c', answerColor(q, v));
       read.classList.remove('untouched');
       out.textContent = `${v}h`;
+      range.setAttribute('aria-valuetext', `${v} hours, ${sleepWord(v)}`);
       word.textContent = sleepWord(v);
       tint(answerColor(q, v));
     };
@@ -480,7 +500,6 @@ export function createCheckin(dialog, { onClosed } = {}) {
         ? (v ? `“${v}”` : 'add a note')
         : `${shortName(q)} · ${v === undefined ? 'not answered' : answerLabel(q, v)}`;
       line.append(dot, el('span', v === undefined ? 'muted' : '', text), el('span', 'ck-edit', 'edit'));
-      line.setAttribute('aria-label', `Edit ${shortName(q)}: ${v === undefined ? 'not answered' : answerLabel(q, v)}`);
       lines.append(line);
     });
     wrap.append(lines);
@@ -527,6 +546,7 @@ export function createCheckin(dialog, { onClosed } = {}) {
 
   dialog.addEventListener('keydown', (e) => {
     if (!s || s.i >= N || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target !== dialog && !e.target.closest?.('.ck-stage')) return; // e.g. on Close or Back
     const q = QUESTIONS[s.i];
     if (e.target.matches?.('input[type="text"]')) {
       if (e.key === 'Enter') { e.preventDefault(); go(N); }
