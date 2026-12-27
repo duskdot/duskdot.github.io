@@ -27,8 +27,8 @@
   --logged: #34375a;
   --future: #15172a;
   --no-ring: #4a4d6e;
-  --accent: #7fe0c4;
-  --accent-ink: #0e0f1a;
+  --accent: #b9a8ff; /* dusk */
+  --accent-ink: #14112a;
   --danger: #ff8a7a;
   --glow: 0 0 10px -3px;
   --fill-edge: 0 0 0 0 transparent;
@@ -77,11 +77,11 @@
   --ink: #1b1a2e;
   --muted: #64617e;
   --line: #e3e1f0;
-  --empty: #ebe9f5;
-  --logged: #d3d0e6;
+  --empty: #d4d0e6;
+  --logged: #bbb6d4;
   --future: #f3f2f9;
   --no-ring: #a9a5c4;
-  --accent: #157560;
+  --accent: #6449d6;
   --accent-ink: #ffffff;
   --danger: #c2412f;
   --glow: 0 0 0 0;
@@ -167,16 +167,33 @@ button:disabled { opacity: 0.3; cursor: default; }
   justify-content: space-between;
   gap: 1rem;
   padding: 0.8rem max(1rem, calc((100vw - 600px) / 2));
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  backdrop-filter: blur(10px);
 }
-.brand { display: flex; align-items: center; gap: 0.6rem; }
-.logo { display: grid; grid-template-columns: repeat(2, 8px); gap: 2px; }
-.logo i { width: 8px; height: 8px; border-radius: 50%; }
-.logo i:nth-child(1) { background: var(--m5); }
-.logo i:nth-child(2) { background: var(--h-water); }
-.logo i:nth-child(3) { background: var(--h-exercise); }
-.logo i:nth-child(4) { background: var(--m4); }
+/* At the top the header is just part of the page. Scrolled, it blurs what passes
+   under it, fading out at its bottom edge instead of ending in a band. */
+.top::before {
+  content: ""; position: absolute; inset: 0 0 -18px; z-index: -1; pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+  opacity: 0; transition: opacity 0.25s var(--ease-standard);
+}
+.scrolled .top::before { opacity: 1; }
+
+/* The name takes you back to the top, and the dots come in again. */
+.brand { display: flex; align-items: center; gap: 0.6rem; color: inherit; text-decoration: none; border-radius: 12px; padding: 4px 6px; margin: -4px -6px; }
+.brand h1 { font-variation-settings: "MONO" 1, "CASL" 1; }
+.brand h1 b { font-weight: 800; }
+.brand h1 span { font-weight: 400; color: var(--muted); }
+/* One dot a day: a single dot that holds every mood, stormy round to sunny. */
+.logo {
+  width: 18px; height: 18px; border-radius: 50%; flex: none;
+  background: conic-gradient(from 200deg, var(--m1), var(--m2), var(--m3), var(--m4), var(--m5), var(--m1));
+  -webkit-mask: radial-gradient(circle, transparent 3px, #000 3.5px);
+  mask: radial-gradient(circle, transparent 3px, #000 3.5px);
+}
+.brand.play .logo { animation: logo-turn 0.7s var(--ease-standard); }
+@keyframes logo-turn { to { rotate: 1turn; } }
 .top-actions { display: flex; align-items: center; gap: 0.5rem; }
 
 main {
@@ -320,6 +337,7 @@ main {
 .ribbon.logged { background: var(--logged); }
 /* Days before your first check-in: quieter than a missed day. */
 .ribbon.before { opacity: 0.4; }
+:root[data-theme="light"] .ribbon.before { opacity: 0.45; }
 /* Days still to come: a tiny dot, so "not yet" never looks like "missed". */
 .ribbon.future { background: none; display: grid; place-items: center; }
 .ribbon.future::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--logged); }
@@ -948,9 +966,9 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 1rem; }
   html:has(body.docked) { scroll-padding-bottom: 7rem; }
 
   /* Small buttons keep their look but catch taps in a 44px area around them. */
-  button.icon, .top-actions button, .data .row button, label.button, .chip, .hello-actions button,
+  .brand, button.icon, .top-actions button, .data .row button, label.button, .chip, .hello-actions button,
   .ck-foot button, .ck-presets button, .ck-close, .toast .t-undo { position: relative; }
-  :where(button.icon, .top-actions button, .data .row button, label.button, .chip, .hello-actions button,
+  :where(.brand, button.icon, .top-actions button, .data .row button, label.button, .chip, .hello-actions button,
   .ck-foot button, .ck-presets button, .ck-close, .toast .t-undo)::before { /* :where: easy to override below */
     content: ""; position: absolute; left: 50%; top: 50%;
     width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
