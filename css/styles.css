@@ -514,7 +514,42 @@ main {
   background: radial-gradient(circle, var(--no-ring) 1.2px, transparent 1.6px) top left / 12px 4px repeat-x;
 }
 .data p { color: var(--muted); font-size: 0.82rem; margin: 0.4rem 0 0.8rem; font-family: var(--sans); font-variation-settings: "MONO" 0, "CASL" 0.5; }
-.row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+
+/* When you last saved a copy (see js/backup.js) */
+.data .copy-state { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0.6rem 0 0; color: var(--ink); font-size: 0.9rem; font-family: inherit; font-variation-settings: inherit; }
+.copy-state i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: var(--glow) var(--c); flex: none; }
+.copy-state small { color: var(--muted); font-size: 0.8rem; }
+.data .csv { color: var(--muted); font-size: 0.78rem; }
+/* iPhone Safari forgets a site after about a week away: one line about the home screen */
+.keep-safe {
+  display: flex; gap: 10px; align-items: flex-start; margin-top: 0.9rem; padding: 10px 12px; border-radius: 14px;
+  font-size: 0.8rem; color: var(--ink); background: color-mix(in srgb, var(--m5) 10%, transparent);
+}
+.keep-safe .ui-ico { margin-top: 1px; }
+
+/* What's in a copy, before anything changes */
+.copy-preview { display: grid; gap: 10px; margin-top: 1rem; padding: 14px 16px 16px; border-radius: 18px; background: var(--raised); animation: rise 0.35s var(--ease-in-place) backwards; }
+.copy-preview h3 { margin: 0; font-size: 1rem; }
+.copy-preview .file { font-size: 0.72rem; color: var(--muted); overflow-wrap: anywhere; }
+.data .copy-preview p { margin: 0; }
+.copy-preview.err { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.copy-preview .replace { justify-self: start; font-size: 0.76rem; color: var(--muted); padding: 0.3rem 0.4rem; }
+.copy-preview .replace.sure { color: var(--danger); }
+.mix { display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px; }
+.mix i { background: var(--c); min-width: 4px; }
+.mix-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.76rem; color: var(--muted); }
+.mix-key span { display: inline-flex; align-items: center; gap: 6px; }
+.mix-key span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.mix-key b { color: var(--ink); }
+
+/* Laptops: drop a copy anywhere on the page */
+.drop {
+  position: fixed; inset: 12px; z-index: 30; border-radius: 24px; display: grid; place-items: center;
+  border: 2px dashed var(--accent); background: color-mix(in srgb, var(--bg) 85%, transparent);
+  font-size: 1.1rem; font-weight: 700; pointer-events: none; opacity: 0; transition: opacity 0.15s;
+}
+.drop.on { opacity: 1; }
 
 /* ---------- check-in: one question at a time (see design/stepper-v2.html) ---------- */
 
@@ -913,9 +948,9 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 1rem; }
   html:has(body.docked) { scroll-padding-bottom: 7rem; }
 
   /* Small buttons keep their look but catch taps in a 44px area around them. */
-  button.icon, .top-actions button, #export-btn, label.button, .chip, .hello-actions button,
+  button.icon, .top-actions button, .data .row button, label.button, .chip, .hello-actions button,
   .ck-foot button, .ck-presets button, .ck-close, .toast .t-undo { position: relative; }
-  :where(button.icon, .top-actions button, #export-btn, label.button, .chip, .hello-actions button,
+  :where(button.icon, .top-actions button, .data .row button, label.button, .chip, .hello-actions button,
   .ck-foot button, .ck-presets button, .ck-close, .toast .t-undo)::before { /* :where: easy to override below */
     content: ""; position: absolute; left: 50%; top: 50%;
     width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);

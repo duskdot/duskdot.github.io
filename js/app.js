@@ -5,6 +5,9 @@ import {
   streak, lastRun, habitTest, checkinTest, daysLogged, moodMix, yesRate, monthlyRates, moodPatterns,
 } from './stats.js';
 import { saveWords, dayDots, missedDay, monthEcho } from './feedback.js';
+import {
+  copyName, pageCopy, toCsv, readCopy, compareCopy, sinceCopy, copyStatus, nudgeDue, nudgeWords,
+} from './backup.js';
 import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
 import { createDayView } from './day-view.js';
@@ -34,6 +37,7 @@ const state = {
   example: false, // showing the made-up example year instead of yours
   intro: false, // the one-time example intro on first open is playing
   echo: null, // this visit's look back at last month (see monthEcho), or null
+  nudge: false, // this visit asks for a copy (see nudgeDue)
 };
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -497,6 +501,23 @@ function renderFirstVisit() {
         textButton('ghost quiet', 'skip it', () => { store.setPrefs({ skipped: words.fill }); render(); }),
       );
     }
+    if (words.copy) {
+      actions.append(textButton('primary', 'save a copy', saveCopy));
+      if (words.stop) {
+        actions.append(textButton('ghost quiet', 'stop asking', () => {
+          store.setPrefs({ nudgeOff: true });
+          state.nudge = false;
+          render();
+          toast('ok, no more asking. the data section still says when you last saved a copy.');
+        }));
+      }
+      actions.append(textButton('ghost quiet', 'not now', () => {
+        const p = store.getPrefs();
+        store.setPrefs({ nudgedAt: Date.now(), nudgeSnoozes: (p.nudgeSnoozes ?? 0) + 1 });
+        state.nudge = false;
+        render();
+      }));
+    }
     if (words.echo) actions.append(textButton('ghost peek', words.echo.year === state.year ? 'see it again' : 'see it', () => echoMonth(words.echo)));
     if (words.skip) {
       const skip = el('button', 'ghost', 'skip to mine');
@@ -534,6 +555,7 @@ function headlineWords(count, today, todayDone) {
       fill: missed,
     };
   }
+  if (state.nudge) return { ...nudgeWords(copyInfo()), copy: true, stop: (store.getPrefs().nudgeSnoozes ?? 0) >= 2 };
   return helloWords({ count, todayDone });
 }
 
@@ -663,6 +685,7 @@ function render(gridMotionWanted, fx) {
   renderGrid(gridMotionWanted, fx);
   renderStats();
   renderCheckinButton();
+  renderData();
 }
 
 async function reload() {
@@ -802,40 +825,205 @@ function restoreFocus(date) {
   if (!focusDay(date)) $('#checkin-btn').focus({ preventScroll: true });
 }
 
-/* ---------------- backup ---------------- */
+/* ---------------- backup (see js/backup.js, design/backup.html) ---------------- */
 
-async function exportBackup() {
-  const data = await store.exportData();
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+const copyInfo = () => sinceCopy(store.rawEntriesNow(), store.getPrefs().lastCopyAt, Date.now());
+
+// The data section: when you last saved a copy, and on iPhone Safari, the home screen.
+function renderData() {
+  const status = copyStatus(copyInfo());
+  const dot = el('i');
+  dot.style.setProperty('--c', { none: 'var(--m2)', ok: 'var(--m4)', due: 'var(--m5)' }[status.tone]);
+  dot.setAttribute('aria-hidden', 'true');
+  $('#copy-state').replaceChildren(dot, el('span', '', status.text), ...(status.sub ? [el('small', '', status.sub)] : []));
+
+  const safe = $('#keep-safe');
+  if (forgetfulSafari() && checkinCount() > 0) {
+    const box = el('p', 'keep-safe');
+    box.innerHTML = uiIcon('shield');
+    box.append(el('span', '', "on iphone, safari forgets a site's data after about a week away. add nano habits to your home screen (share, then add to home screen) and it stays."));
+    safe.replaceChildren(box);
+  } else safe.replaceChildren();
+}
+
+// Safari on iPhone/iPad, in a tab (not opened from the home screen): it clears
+// a site's storage after about seven days of browsing without a visit.
+function forgetfulSafari() {
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  return ios && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
+}
+
+// Ask the browser to keep this site's data (no prompt in Chrome or Safari; a
+// quiet yes or no). Worth asking once there's something to keep.
+function askToKeep() {
+  navigator.storage?.persisted?.().then((kept) => { if (!kept) navigator.storage.persist?.(); }).catch(() => {});
+}
+
+function download(blob, name) {
   const a = el('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `nano-habits-backup-${todayKey()}.json`;
+  a.download = name;
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast('Backup downloaded.');
 }
 
-async function importBackup(e) {
-  const file = e.target.files[0];
-  e.target.value = '';
+function pageColors() {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name) => css.getPropertyValue(name).trim();
+  return { bg: v('--bg'), ink: v('--ink'), muted: v('--muted'), empty: v('--empty'), moods: [1, 2, 3, 4, 5].map((i) => v(`--m${i}`)) };
+}
+
+// One page of your year, data inside. Phones: the share sheet (files, drive,
+// mail); elsewhere, a download.
+async function saveCopy() {
+  const today = todayKey();
+  const data = await store.exportData();
+  const name = copyName(today);
+  const file = new File([pageCopy(data, pageColors(), today)], name, { type: 'text/html' });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: name });
+    } catch (err) {
+      if (err.name === 'AbortError') return; // closed the share sheet: nothing saved
+      download(file, name);
+    }
+  } else download(file, name);
+  store.setPrefs({ lastCopyAt: Date.now(), nudgedAt: null, nudgeSnoozes: 0 });
+  state.nudge = false;
+  render();
+  const n = checkinCount();
+  toast(`copy saved. ${n} day${n === 1 ? '' : 's'} in it.`);
+}
+
+function saveCsv() {
+  download(new Blob([toCsv(state.entries)], { type: 'text/csv' }), copyName(todayKey(), 'csv'));
+  toast('spreadsheet saved.');
+}
+
+// Bringing a copy in: read it, show what it holds, and change nothing until you say.
+async function openCopy(file) {
   if (!file) return;
   let data;
   try {
-    data = JSON.parse(await file.text());
-  } catch {
-    toast("That file isn't valid JSON.");
+    data = readCopy(await file.text());
+  } catch (err) {
+    showCopy({ name: file.name, error: err.message });
     return;
   }
-  if (!confirm('Merge this backup into this browser? For each day, the most recent edit is kept.')) return;
-  try {
-    const changed = await store.importData(data);
-    await reload();
-    toast(changed ? `Imported ${changed} day${changed === 1 ? '' : 's'}.` : 'Nothing new in that backup.');
-  } catch (err) {
-    toast(err.message);
+  showCopy({ name: file.name, data, diff: compareCopy(store.rawEntriesNow(), data.entries) });
+}
+
+function showCopy({ name, error, data, diff }) {
+  const slot = $('#copy-preview');
+  const box = el('div', `copy-preview${error ? ' err' : ''}`);
+  box.setAttribute('role', 'region');
+  box.setAttribute('aria-label', 'The copy you picked');
+  const close = () => { slot.replaceChildren(); $('#import-input').focus({ preventScroll: true }); };
+  box.append(el('div', 'file', name));
+
+  if (error) {
+    box.append(el('h3', '', error), el('p', '', 'nothing changed.'));
+    const row = el('div', 'row');
+    row.append(textButton('', 'ok', close));
+    box.append(row);
+  } else {
+    const range = diff.days ? `${diff.days} day${diff.days === 1 ? '' : 's'}, ${shortDate(diff.first)} – ${shortDate(diff.last)}.` : 'no days in it.';
+    const from = data.exportedAt ? `a copy from ${shortDate(data.exportedAt.slice(0, 10))}: ` : '';
+    box.append(el('h3', '', from + range));
+
+    const mix = el('div', 'mix');
+    mix.setAttribute('aria-hidden', 'true');
+    const key = el('div', 'mix-key');
+    const parts = [
+      [diff.fresh, 'only in the copy', 'var(--m5)'],
+      [diff.newer, 'edited later in the copy', 'var(--m4)'],
+      [diff.same, 'same as here', 'color-mix(in srgb, var(--muted) 45%, transparent)'],
+      [diff.older, 'newer here, kept', 'var(--m2)'],
+    ];
+    for (const [n, label, color] of parts) {
+      if (!n) continue;
+      const seg = el('i');
+      seg.style.setProperty('--c', color);
+      seg.style.flex = String(n);
+      mix.append(seg);
+      const item = el('span');
+      item.style.setProperty('--c', color);
+      item.append(el('b', '', String(n)), ` ${label}`);
+      key.append(item);
+    }
+
+    const row = el('div', 'row');
+    const take = textButton('primary', diff.take ? `bring in ${diff.take} day${diff.take === 1 ? '' : 's'}` : 'nothing new to bring in', async () => {
+      await applyCopy(() => store.importData(data), `brought in ${diff.take} day${diff.take === 1 ? '' : 's'}.`);
+    });
+    take.disabled = !diff.take;
+    row.append(take, textButton('ghost', 'cancel', close));
+
+    // Replacing is the bigger step: it asks once more, in place.
+    const here = checkinCount();
+    const replace = textButton('ghost replace', 'replace everything here with this copy instead', async () => {
+      if (!replace.classList.contains('sure')) {
+        replace.classList.add('sure');
+        replace.textContent = `yes, replace all ${here} days here with the ${diff.days} in the copy`;
+        return;
+      }
+      await applyCopy(() => store.replaceAll(data), `replaced. ${diff.days} day${diff.days === 1 ? '' : 's'} from the copy.`);
+    });
+    box.append(mix, key, row, ...(here ? [replace] : []));
   }
+  slot.replaceChildren(box);
+  (box.querySelector('.primary:not(:disabled)') ?? box.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
+  box.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+}
+
+// Bring a copy in (merge or replace), with undo for a few seconds after.
+async function applyCopy(change, words) {
+  const before = await store.snapshot();
+  try {
+    await change();
+  } catch (err) {
+    showCopy({ name: 'that copy', error: err.message });
+    return;
+  }
+  $('#copy-preview').replaceChildren();
+  await reload();
+  askToKeep();
+  const undo = toast(words, {
+    undo: async () => {
+      await store.restore(before);
+      await reload();
+      toast('undone. back to how it was.');
+    },
+  });
+  undo?.focus({ preventScroll: true });
+}
+
+// Laptops: drop a copy anywhere on the page.
+function setupDrop() {
+  const shade = $('#drop');
+  let depth = 0;
+  const hasFile = (e) => e.dataTransfer?.types?.includes('Files') && !document.querySelector('dialog[open]');
+  addEventListener('dragenter', (e) => {
+    if (!hasFile(e)) return;
+    depth++;
+    shade.classList.add('on');
+  });
+  addEventListener('dragleave', () => {
+    if (--depth > 0) return;
+    depth = 0;
+    shade.classList.remove('on');
+  });
+  addEventListener('dragover', (e) => { if (hasFile(e)) e.preventDefault(); });
+  addEventListener('drop', (e) => {
+    if (!hasFile(e)) return;
+    e.preventDefault();
+    depth = 0;
+    shade.classList.remove('on');
+    openCopy(e.dataTransfer.files[0]);
+    $('#data').scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  });
 }
 
 /* ---------------- toast ---------------- */
@@ -1060,8 +1248,14 @@ async function init() {
   $('#prev-year').addEventListener('click', () => changeYear(-1));
   $('#next-year').addEventListener('click', () => changeYear(1));
   $('#dock-btn').addEventListener('click', checkInToday);
-  $('#export-btn').addEventListener('click', exportBackup);
-  $('#import-input').addEventListener('change', importBackup);
+  $('#save-copy').addEventListener('click', saveCopy);
+  $('#csv-btn').addEventListener('click', saveCsv);
+  $('#import-input').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    openCopy(file);
+  });
+  setupDrop();
 
   state.entries = await store.getAll();
   const today = todayKey();
@@ -1071,6 +1265,15 @@ async function init() {
   // first open of a new month: a look back at the last one, once
   state.echo = monthEcho(state.entries, today, store.getPrefs().echoed);
   if (state.echo) store.setPrefs({ echoed: state.echo.key });
+  // Asking for a copy: only when nothing else is in the line above the grid, and
+  // a showing counts as this week's, whether or not you answer it.
+  const prefs = store.getPrefs();
+  if (!state.echo && !state.intro && !missedDay(state.entries, today, prefs.skipped)
+    && nudgeDue({ count: checkinCount(), ...copyInfo(), nudgedAt: prefs.nudgedAt, now: Date.now(), off: prefs.nudgeOff })) {
+    state.nudge = true;
+    store.setPrefs({ nudgedAt: Date.now() });
+  }
+  if (checkinCount() > 0) askToKeep();
   render();
   document.documentElement.dataset.ready = 'yes'; // see #boot-fail in index.html
   if (state.echo?.year === state.year) setTimeout(() => echoMonth(state.echo), 1000); // after the grid arrives
