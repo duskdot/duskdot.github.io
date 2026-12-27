@@ -4,6 +4,7 @@ import * as store from './storage.js';
 import { streak, habitTest, checkinTest } from './stats.js';
 import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
+import { createDayView } from './day-view.js';
 import { gridArea, dayLabel } from './grid-layout.js';
 import { iconSvg } from './icons.js';
 import {
@@ -95,6 +96,7 @@ function renderGrid() {
     });
   }
   grid.replaceChildren(frag);
+  if (dayView?.current) markSelected(dayView.current);
 
   const legend = $('#legend');
   legend.replaceChildren(...legendRows(lens, countLooks(allLooks)).map(legendItem));
@@ -192,6 +194,15 @@ function render() {
 async function reload() {
   state.entries = await store.getAll();
   render();
+}
+
+/* ---------------- day view ---------------- */
+
+let dayView;
+
+function markSelected(key) {
+  document.querySelectorAll('.cell.selected').forEach((c) => c.classList.remove('selected'));
+  if (key) document.querySelector(`.cell[data-date="${key}"]`)?.classList.add('selected');
 }
 
 /* ---------------- check-in ---------------- */
@@ -372,11 +383,20 @@ async function init() {
   checkin = createCheckin($('#checkin'));
   setupLensChips();
   setupThemeToggle();
-  sidewaysQuery.addEventListener('change', renderGrid);
+  dayView = createDayView($('#day'), {
+    getEntries: () => state.entries,
+    isWide: sidewaysQuery,
+    onSelect: markSelected,
+    onAction: openCheckin,
+  });
+  sidewaysQuery.addEventListener('change', () => { renderGrid(); dayView.refresh(); });
 
+  // Tapping a day shows it; tapping it again closes it.
   $('#grid').addEventListener('click', (e) => {
     const cell = e.target.closest('.cell[data-date]');
-    if (cell && !cell.disabled) openCheckin(cell.dataset.date);
+    if (!cell || cell.disabled) return;
+    if (dayView.current === cell.dataset.date) dayView.close();
+    else dayView.open(cell.dataset.date);
   });
   $('#checkin-btn').addEventListener('click', () => {
     state.year = new Date().getFullYear();
