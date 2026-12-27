@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano Habits · Backup</title>
+<script>
+  try {
+    if (JSON.parse(localStorage.getItem('nano-habits:prefs') || '{}').theme === 'light') {
+      document.documentElement.dataset.theme = 'light';
+    }
+  } catch {}
+</script>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  /* Prototype only: saving a copy of your year and bringing one back.
+     Made-up data in memory; your saved data is never read or changed.
+
+     - words: "save a copy" / "bring in a copy" instead of export / import
+     - the data section says when you last saved a copy, and how many check-ins since
+     - a gentle line above the grid, only when it's been 7+ days AND there are new
+       check-ins, at most once a week; "not now" three times offers to stop asking
+     - Safari on iPhone forgets a site after ~a week away: one line suggests the home screen
+     - phones: "save a copy" opens the share sheet (files, drive, mail); laptops download
+     - bringing one in shows what's in it before anything changes, then undo for 8s
+     - laptops: drop a file anywhere on the page
+     - the file: A · data (.json) or B · a page of your year (.html) that also restores */
+
+  .placeholder { border: 1px dashed var(--line); border-radius: 16px; padding: 40px 12px; text-align: center; color: var(--muted); font-size: 0.78rem; }
+
+  /* the data section */
+  .copy-state { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; margin-top: 0.6rem; }
+  .copy-state i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: var(--glow) var(--c); flex: none; }
+  .copy-state small { color: var(--muted); font-size: 0.8rem; }
+  .data .row { align-items: center; }
+  .data .csv { color: var(--muted); font-size: 0.78rem; }
+  .keep-safe {
+    display: flex; gap: 10px; align-items: flex-start; margin-top: 0.9rem; padding: 10px 12px; border-radius: 14px;
+    font-size: 0.8rem; color: var(--ink); background: color-mix(in srgb, var(--m5) 10%, transparent);
+  }
+  .keep-safe svg { flex: none; margin-top: 1px; }
+
+  /* what's in a copy, before anything changes */
+  .preview { display: grid; gap: 10px; margin-top: 1rem; padding: 14px 16px 16px; border-radius: 18px; background: var(--raised); animation: rise 0.35s var(--ease-in-place) backwards; }
+  .preview h3 { margin: 0; font-size: 1rem; }
+  .preview .file { font-size: 0.72rem; color: var(--muted); }
+  .mix { display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px; }
+  .mix i { background: var(--c); min-width: 4px; }
+  .mix-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.76rem; color: var(--muted); }
+  .mix-key span { display: inline-flex; align-items: center; gap: 6px; }
+  .mix-key span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .mix-key b { color: var(--ink); }
+  .preview .row { margin-top: 4px; }
+  .preview .replace { font-size: 0.76rem; color: var(--muted); padding: 0.3rem 0.4rem; }
+  .preview.err { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+
+  /* laptops: drop a file anywhere */
+  .drop {
+    position: fixed; inset: 12px; z-index: 30; border-radius: 24px; display: grid; place-items: center;
+    border: 2px dashed var(--accent); background: color-mix(in srgb, var(--bg) 85%, transparent);
+    font-size: 1.1rem; font-weight: 700; pointer-events: none; opacity: 0; transition: opacity 0.15s;
+  }
+  .drop.on { opacity: 1; }
+
+  /* B · the page copy */
+  .page-frame { width: 100%; height: 360px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+
+  .proto {
+    display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; justify-content: center;
+    padding: 10px 12px; border-radius: 16px; border: 1px dashed var(--muted); font-size: 0.72rem; color: var(--muted);
+  }
+  .proto button { font-size: 0.72rem; padding: 4px 9px; }
+  .proto button[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 14%, transparent); }
+  .proto .sep { width: 100%; height: 0; }
+  .note { font-size: 0.78rem; color: var(--muted); min-height: 1.2em; margin: 0; }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <h1>nano habits</h1>
+    </div>
+  </header>
+
+  <main>
+    <div class="proto" role="group" aria-label="Prototype controls">
+      <span>last copy</span>
+      <button type="button" data-last="never">never</button>
+      <button type="button" data-last="3">3 days ago</button>
+      <button type="button" data-last="23">23 days ago</button>
+      <span class="sep"></span>
+      <span>on</span>
+      <button type="button" data-on="laptop">laptop</button>
+      <button type="button" data-on="safari">iphone safari</button>
+      <button type="button" data-on="home">iphone home screen</button>
+      <span class="sep"></span>
+      <span>the file</span>
+      <button type="button" data-file="json">A · data (.json)</button>
+      <button type="button" data-file="html">B · a page of your year (.html)</button>
+      <span class="sep"></span>
+      <span>bring in</span>
+      <button type="button" data-in="good">a good copy</button>
+      <button type="button" data-in="wrong">a wrong file</button>
+      <button type="button" data-in="newer">from a newer version</button>
+    </div>
+    <p class="note" id="note"></p>
+
+    <section class="hello" id="hello" hidden></section>
+    <div class="placeholder">the year grid and stats sit here</div>
+
+    <section class="data" id="data">
+      <h2>your data</h2>
+      <div class="copy-state" id="copy-state"></div>
+      <p>everything lives in this browser, nowhere else. a copy keeps your year safe if the browser forgets it, and moves it to another device.</p>
+      <div class="row">
+        <button class="primary" type="button" id="save">save a copy</button>
+        <button type="button" id="bring">bring in a copy</button>
+        <button class="ghost csv" type="button" id="csv">spreadsheet (.csv)</button>
+      </div>
+      <div id="keep-safe"></div>
+      <div id="preview"></div>
+      <div id="page-slot"></div>
+    </section>
+  </main>
+
+  <div class="drop" id="drop" aria-hidden="true">drop a copy to bring it in</div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script type="module">
+  import { exampleYear } from '../js/first-visit.js';
+  import { lensById } from '../js/lenses.js';
+  import { QUESTIONS } from '../js/questions.js';
+  import { MONTH_NAMES, todayKey, addDays, daysInMonth, toKey, formatShort } from '../js/dates.js';
+
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+  const button = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+  const today = todayKey();
+  const year = Number(today.slice(0, 4));
+  const short = (k) => formatShort(k).toLowerCase();
+  const mood = lensById('mood');
+
+  const MINE = exampleYear(year, today); // "your" data
+  const state = { last: 'never', on: 'laptop', file: 'json', snoozes: 0, nudgeHidden: false };
+
+  /* ---------- how long since a copy, and what's new since ---------- */
+
+  function sinceCopy() {
+    if (state.last === 'never') return { days: null, newSince: Object.keys(MINE).length };
+    const days = Number(state.last);
+    const from = addDays(today, -days);
+    return { days, newSince: Object.keys(MINE).filter((k) => k > from).length };
+  }
+  const ago = (d) => (d === 0 ? 'today' : d === 1 ? 'yesterday' : d < 14 ? `${d} days ago` : `${Math.round(d / 7)} weeks ago`);
+
+  function copyState() {
+    const { days, newSince } = sinceCopy();
+    const box = $('copy-state');
+    const dot = el('i');
+    let words;
+    let sub = '';
+    if (days === null) {
+      dot.style.setProperty('--c', 'var(--m2)');
+      words = 'no copy saved yet.';
+      sub = `${newSince} check-ins only in this browser`;
+    } else if (days < 7 || newSince === 0) {
+      dot.style.setProperty('--c', 'var(--m4)');
+      words = `copy saved ${ago(days)}.`;
+      sub = newSince ? `${newSince} check-in${newSince === 1 ? '' : 's'} since` : 'nothing new since';
+    } else {
+      dot.style.setProperty('--c', 'var(--m5)');
+      words = `last copy ${ago(days)}.`;
+      sub = `${newSince} check-ins since`;
+    }
+    const text = el('span', '', words);
+    box.replaceChildren(dot, text, el('small', '', sub));
+  }
+
+  // The nudge: only when it's been a week or more AND there's something new; at most weekly.
+  function nudge() {
+    const { days, newSince } = sinceCopy();
+    const box = $('hello');
+    const due = (days === null ? Object.keys(MINE).length >= 7 : days >= 7) && newSince > 0 && !state.nudgeHidden;
+    box.hidden = !due;
+    if (!due) return;
+    const h = el('h2');
+    if (days === null) h.append('your year lives ', el('em', '', 'only here'), '.');
+    else h.append(`${days < 14 ? `${days} days` : `${Math.round(days / 7)} weeks`} since `, el('em', '', 'your last copy'), '.');
+    const p = el('p', '', days === null
+      ? `${newSince} check-ins, and no copy yet. one file keeps them safe if this browser forgets.`
+      : `${newSince} check-ins since then. one file keeps them safe.`);
+    const actions = el('div', 'hello-actions');
+    actions.append(button('primary', 'save a copy', saveCopy));
+    if (state.snoozes >= 2) {
+      actions.append(button('ghost', 'stop asking', () => { state.nudgeHidden = true; note('stopped. the data section still shows when you last saved a copy.'); nudge(); }));
+    }
+    actions.append(button('ghost', 'not now', () => { state.snoozes++; state.nudgeHidden = true; note(`hidden for a week (${state.snoozes} of 3; after 3 it offers to stop asking).`); nudge(); }));
+    box.replaceChildren(h, p, actions);
+  }
+
+  function keepSafe() {
+    const slot = $('keep-safe');
+    if (state.on !== 'safari') { slot.replaceChildren(); return; }
+    const box = el('div', 'keep-safe');
+    box.innerHTML = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>';
+    box.append(el('span', '', "on iphone, safari forgets a site's data after about a week away. add nano habits to your home screen (share → add to home screen) and it stays."));
+    slot.replaceChildren(box);
+  }
+
+  /* ---------- saving a copy ---------- */
+
+  function fileName() {
+    return `nano-habits-${today}.${state.file === 'html' ? 'html' : 'json'}`;
+  }
+
+  function saveCopy() {
+    const name = fileName();
+    if (state.on === 'laptop') note(`(prototype) downloads ${name}.`);
+    else note(`(prototype) opens the share sheet with ${name}: save to files, drive, mail it to yourself.${state.file === 'json' ? ' (android won\'t share .json; it falls back to a download)' : ''}`);
+    state.last = '0';
+    state.nudgeHidden = false;
+    syncProto();
+    paint();
+    toast({ text: `copy saved. ${Object.keys(MINE).length} days in it.` });
+    if (state.file === 'html') showPage();
+  }
+
+  /* ---------- B · a page of your year that also restores ---------- */
+
+  function pageCopy(entries) {
+    const css = getComputedStyle(document.documentElement);
+    const v = (n) => css.getPropertyValue(n).trim();
+    const colors = [1, 2, 3, 4, 5].map((i) => v(`--m${i}`));
+    let rows = '';
+    for (let m = 0; m < 12; m++) {
+      let cells = '';
+      for (let d = 1; d <= daysInMonth(year, m); d++) {
+        const a = entries[toKey(year, m, d)];
+        cells += `<i${a?.mood ? ` style="background:${colors[a.mood - 1]}"` : ''}></i>`;
+      }
+      rows += `<div class="m"><b>${MONTH_NAMES[m].slice(0, 3).toLowerCase()}</b>${cells}</div>`;
+    }
+    const n = Object.keys(entries).length;
+    const data = JSON.stringify({ app: 'nano-habits', version: 1, exportedAt: new Date().toISOString(), entries }).replace(/</g, '\\u003c');
+    const key = QUESTIONS[0].options.map((o, i) => `<span><i style="background:${colors[i]}"></i>${o.label}</span>`).join('');
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nano habits · a copy from ${short(today)}, ${year}</title>
+<style>
+body{margin:0;padding:24px;font:14px/1.5 ui-monospace,Menlo,monospace;background:#0e0f1a;color:#eceaf6}
+h1{font-size:20px;margin:0 0 4px}p{color:#8f8ca8;margin:0 0 18px;max-width:60ch}
+.m{display:flex;gap:3px;align-items:center;margin-bottom:3px}.m b{width:34px;font-weight:400;color:#8f8ca8;font-size:11px}
+.m i,.k i{width:10px;height:10px;border-radius:50%;background:#1f2236;flex:none}
+.k{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;color:#8f8ca8;font-size:12px}.k span{display:flex;gap:6px;align-items:center}
+</style></head><body>
+<h1>${year}, one dot a day</h1>
+<p>a copy of your nano habits from ${short(today)}: ${n} check-ins, colored by mood. to bring it back, open nano habits and choose "bring in a copy", then pick this file.</p>
+${rows}
+<div class="k">${key}</div>
+<script type="application/json" id="nano-habits-data">${data}<\/script>
+</body></html>`;
+  }
+
+  function showPage() {
+    const frame = el('iframe', 'page-frame');
+    frame.title = 'The saved page copy';
+    frame.srcdoc = pageCopy(MINE);
+    const wrap = el('div');
+    wrap.style.marginTop = '1rem';
+    wrap.append(el('p', 'note', `(prototype) what ${fileName()} looks like when you open it:`), frame);
+    $('page-slot').replaceChildren(wrap);
+  }
+
+  /* ---------- bringing one in: see what's in it first ---------- */
+
+  // a copy from another device: most days the same, some only there, some edited later there
+  function otherCopy() {
+    const out = {};
+    const keys = Object.keys(MINE).sort();
+    keys.forEach((k, i) => {
+      if (k > addDays(today, -28)) return; // saved four weeks ago
+      out[k] = { answers: MINE[k], updatedAt: i % 40 === 0 ? 2 : 1 };
+    });
+    for (let d = 14; d <= 20; d++) out[toKey(year, 6, d)] = { answers: { mood: 4 }, updatedAt: 1 }; // the july trip, filled in on the phone
+    return out;
+  }
+
+  function compare(theirs) {
+    const counts = { fresh: 0, newer: 0, same: 0, older: 0 };
+    for (const [k, e] of Object.entries(theirs)) {
+      if (!MINE[k]) counts.fresh++;
+      else if (e.updatedAt === 2) counts.newer++;
+      else if (k.endsWith('-05')) counts.older++;
+      else counts.same++;
+    }
+    return counts;
+  }
+
+  function preview(kind) {
+    const slot = $('preview');
+    const box = el('div', 'preview');
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', 'What this copy holds');
+    const name = el('div', 'file', kind === 'wrong' ? 'grocery-list.json' : `nano-habits-${addDays(today, -28)}.${state.file === 'html' ? 'html' : 'json'}`);
+    if (kind !== 'good') {
+      box.classList.add('err');
+      box.append(name, el('h3', '', kind === 'wrong' ? "that's not a nano habits copy." : 'this copy is from a newer nano habits.'),
+        el('p', '', kind === 'wrong' ? 'nothing changed. pick a file that starts with nano-habits.' : 'nothing changed. reload this page to get the newest version, then try again.'));
+      box.append(button('', 'ok', () => slot.replaceChildren()));
+      slot.replaceChildren(box);
+      return;
+    }
+    const theirs = otherCopy();
+    const keys = Object.keys(theirs).sort();
+    const c = compare(theirs);
+    const take = c.fresh + c.newer;
+    box.append(name, el('h3', '', `a copy from ${short(addDays(today, -28))}: ${keys.length} days, ${short(keys[0])} – ${short(keys[keys.length - 1])}.`));
+    const mix = el('div', 'mix');
+    mix.setAttribute('aria-hidden', 'true');
+    const key = el('div', 'mix-key');
+    for (const [n, label, color] of [[c.fresh, 'only in the copy', 'var(--m5)'], [c.newer, 'edited later in the copy', 'var(--m4)'], [c.same, 'same as here', 'color-mix(in srgb, var(--muted) 45%, transparent)'], [c.older, 'yours is newer, kept', 'var(--m2)']]) {
+      if (!n) continue;
+      const seg = el('i');
+      seg.style.setProperty('--c', color);
+      seg.style.flex = String(n);
+      mix.append(seg);
+      const item = el('span');
+      item.style.setProperty('--c', color);
+      item.append(el('b', '', String(n)), ` ${label}`);
+      key.append(item);
+    }
+    const row = el('div', 'row');
+    row.append(
+      button('primary', take ? `bring in ${take} day${take === 1 ? '' : 's'}` : 'nothing new to bring in', () => {
+        slot.replaceChildren();
+        toast({ text: `brought in ${take} days.`, undo: () => toast({ text: 'undone. back to how it was.' }) });
+      }),
+      button('ghost', 'cancel', () => slot.replaceChildren()),
+    );
+    row.lastChild.previousSibling.disabled = !take;
+    const replace = button('ghost replace', 'replace everything here with this copy instead', () => {
+      note('(prototype) asks once more: "replace all 330 days here with the 296 in the copy?" then the same undo.');
+    });
+    box.append(mix, key, row, replace);
+    slot.replaceChildren(box);
+    box.querySelector('.primary').focus({ preventScroll: true });
+    box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  /* ---------- small things ---------- */
+
+  let toastTimer;
+  function toast({ text, undo }) {
+    const t = $('toast');
+    clearTimeout(toastTimer);
+    const parts = [el('span', '', text)];
+    t.classList.toggle('has-action', Boolean(undo));
+    if (undo) {
+      const b = el('button', 't-undo', 'undo');
+      b.type = 'button';
+      b.addEventListener('click', () => { t.classList.remove('show'); undo(); });
+      const bar = el('i', 't-time');
+      parts.push(b, bar);
+    }
+    t.replaceChildren(...parts);
+    t.classList.add('show');
+    toastTimer = setTimeout(() => t.classList.remove('show', 'has-action'), undo ? 8000 : 2600);
+  }
+
+  function note(text) { $('note').textContent = text; }
+
+  function csv() {
+    const cols = QUESTIONS.map((q) => q.id);
+    const first = `date,${cols.join(',')}`;
+    note(`(prototype) downloads nano-habits-${today}.csv, one row per day: ${first}`);
+  }
+
+  // laptops: drop a file anywhere
+  let depth = 0;
+  addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) { depth++; $('drop').classList.add('on'); } });
+  addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('drop').classList.remove('on'); } });
+  addEventListener('dragover', (e) => e.preventDefault());
+  addEventListener('drop', (e) => { e.preventDefault(); depth = 0; $('drop').classList.remove('on'); preview('good'); });
+
+  /* ---------- page ---------- */
+
+  function syncProto() {
+    document.querySelectorAll('[data-last]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.last === state.last)));
+    document.querySelectorAll('[data-on]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.on === state.on)));
+    document.querySelectorAll('[data-file]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.file === state.file)));
+  }
+  function paint() {
+    syncProto();
+    copyState();
+    nudge();
+    keepSafe();
+  }
+
+  $('save').addEventListener('click', saveCopy);
+  $('bring').addEventListener('click', () => preview('good'));
+  $('csv').addEventListener('click', csv);
+  document.querySelectorAll('[data-last]').forEach((b) => b.addEventListener('click', () => { state.last = b.dataset.last; state.nudgeHidden = false; note(''); paint(); }));
+  document.querySelectorAll('[data-on]').forEach((b) => b.addEventListener('click', () => { state.on = b.dataset.on; note(''); paint(); }));
+  document.querySelectorAll('[data-file]').forEach((b) => b.addEventListener('click', () => {
+    state.file = b.dataset.file;
+    note(state.file === 'html' ? 'B: one file you can open and look at, that also restores. shareable on android too.' : 'A: the data as it is, plain and small.');
+    paint();
+    if (state.file === 'html') showPage(); else $('page-slot').replaceChildren();
+  }));
+  document.querySelectorAll('[data-in]').forEach((b) => b.addEventListener('click', () => preview(b.dataset.in)));
+  paint();
+</script>
+</body>
+</html>
