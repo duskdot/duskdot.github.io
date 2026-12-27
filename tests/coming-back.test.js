@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  niceTime, shouldOffer, installWay, iosSteps, reminderIcs, googleCalendarUrl, isAndroid,
+  niceTime, offerAt, offerHeadline, shouldAskMove, installWay, iosSteps, reminderIcs, googleCalendarUrl, isAndroid,
 } from '../js/coming-back.js';
 
 const IPHONE_18 = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
@@ -18,11 +18,40 @@ test('times read the way people say them', () => {
   assert.equal(niceTime('00:15'), '12:15am');
 });
 
-test('the offer comes once, right after the very first check-in', () => {
-  assert.equal(shouldOffer({ beforeCount: 0, afterCount: 1, offered: false }), true);
-  assert.equal(shouldOffer({ beforeCount: 0, afterCount: 1, offered: true }), false);
-  assert.equal(shouldOffer({ beforeCount: 1, afterCount: 2, offered: false }), false);
-  assert.equal(shouldOffer({ beforeCount: 0, afterCount: 0, offered: false }), false);
+test('the sheet comes up on the 1st, 3rd and 10th check-in', () => {
+  let shown = [];
+  const seen = [];
+  for (let n = 1; n <= 12; n++) {
+    const got = offerAt({ beforeCount: n - 1, afterCount: n, shown });
+    if (got) { seen.push(n); shown = got; }
+  }
+  assert.deepEqual(seen, [1, 3, 10]);
+  assert.deepEqual(shown, [1, 3, 10]);
+});
+
+test('already past those moments: once on the next new day, then only what is left', () => {
+  assert.deepEqual(offerAt({ beforeCount: 20, afterCount: 21, shown: [] }), [1, 3, 10]);
+  assert.equal(offerAt({ beforeCount: 21, afterCount: 22, shown: [1, 3, 10] }), null);
+  assert.deepEqual(offerAt({ beforeCount: 5, afterCount: 6, shown: [] }), [1, 3]);
+  assert.deepEqual(offerAt({ beforeCount: 9, afterCount: 10, shown: [1, 3] }), [1, 3, 10]);
+});
+
+test('no sheet for an edit, or when there is nothing left to offer', () => {
+  assert.equal(offerAt({ beforeCount: 3, afterCount: 3, shown: [1] }), null); // editing a day
+  assert.equal(offerAt({ beforeCount: 0, afterCount: 1, shown: [], nothingToOffer: true }), null);
+});
+
+test('the sheet says how far along you are', () => {
+  assert.equal(offerHeadline(1), 'first dot. see you tomorrow?');
+  assert.equal(offerHeadline(3), '3 dots so far. see you tomorrow?');
+});
+
+test('the home screen app on iphone asks once to bring days over, only when empty', () => {
+  assert.equal(shouldAskMove({ ios: true, standalone: true, count: 0, asked: false }), true);
+  assert.equal(shouldAskMove({ ios: true, standalone: true, count: 0, asked: true }), false);
+  assert.equal(shouldAskMove({ ios: true, standalone: true, count: 4, asked: false }), false);
+  assert.equal(shouldAskMove({ ios: true, standalone: false, count: 0, asked: false }), false); // safari tab
+  assert.equal(shouldAskMove({ ios: false, standalone: true, count: 0, asked: false }), false); // android shares storage
 });
 
 test('how each browser gets to the home screen', () => {

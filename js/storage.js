@@ -82,6 +82,11 @@ export async function deleteEntry(date) {
 }
 
 export async function exportData() {
+  return exportNow();
+}
+
+/** The same, right away: for copying to the clipboard inside a tap (Safari needs that). */
+export function exportNow() {
   return {
     app: 'nano-habits',
     version: 1,

@@ -15,12 +15,31 @@ export function niceTime(time) {
   return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 ? 'am' : 'pm'}`;
 }
 
-/** Asked once, right after the very first check-in. */
-export function shouldOffer({ beforeCount, afterCount, offered }) {
-  return beforeCount === 0 && afterCount > 0 && !offered;
+/** The check-ins that bring the sheet up: the first, the 3rd and the 10th. */
+export const MOMENTS = [1, 3, 10];
+
+/**
+ * After a new day is saved: should the sheet come up? Returns the moments it now
+ * covers (to remember), or null. Someone already past a moment when this arrived
+ * sees it once on their next new day, not once per missed moment.
+ */
+export function offerAt({ beforeCount, afterCount, shown = [], nothingToOffer = false }) {
+  if (afterCount <= beforeCount || nothingToOffer) return null;
+  const due = MOMENTS.some((m) => m <= afterCount && !shown.includes(m));
+  return due ? MOMENTS.filter((m) => m <= afterCount) : null;
 }
 
-const isIos = (ua, touchMac) => /iP(hone|ad|od)/.test(ua) || touchMac;
+export const offerHeadline = (count) => (count === 1 ? 'first dot. see you tomorrow?' : `${count} dots so far. see you tomorrow?`);
+
+export const isIos = (ua, touchMac = false) => /iP(hone|ad|od)/.test(ua) || touchMac;
+
+/**
+ * On iPhone, the home screen app gets its own empty storage, apart from Safari's.
+ * The first time it opens with nothing in it, ask once to bring Safari's days over.
+ */
+export function shouldAskMove({ ios, standalone, count, asked }) {
+  return ios && standalone && count === 0 && !asked;
+}
 
 /**
  * How this browser can put nano habits on the home screen:
