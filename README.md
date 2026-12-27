@@ -37,9 +37,14 @@ npm test
 
 ## Deploy on GitHub Pages
 
-1. Push this folder to a GitHub repository.
-2. In the repository, go to **Settings → Pages**, set **Source** to *Deploy from a branch*, and choose `main` / `(root)`.
-3. Your site will be live at `https://<your-username>.github.io/nano-habits/`.
+Not turned on yet. When it is:
+
+1. In [SandeshJIT/nano-habit](https://github.com/SandeshJIT/nano-habit), go to **Settings → Pages**, set **Source** to *Deploy from a branch*, and choose `main` / `(root)`.
+2. The site will be live at `https://sandeshjit.github.io/nano-habit/`.
+
+Before turning it on: Pages caches files for about 10 minutes, so right after a deploy a
+browser can mix old and new scripts and the app won't start (it shows a reload note).
+Version the script URLs first.
 
 ## Project layout
 
