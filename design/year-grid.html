@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano Habits · Year grid layouts</title>
+<script>
+  try {
+    if (JSON.parse(localStorage.getItem('nano-habits:prefs') || '{}').theme === 'light') {
+      document.documentElement.dataset.theme = 'light';
+    }
+  } catch {}
+</script>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  /* Prototype only: compares two laptop layouts for the year grid.
+     A = vertical (months as columns), sized so all 31 days fit the screen height.
+     B = sideways (months as rows), ribbons flow left to right like a timeline.
+     Narrow screens always use A, since 31 columns can't fit a phone. */
+
+  main.yg-main { max-width: 600px; }
+  body.layout-b main.yg-main { max-width: 1120px; }
+  body.layout-b .top { padding-inline: max(1rem, calc((100vw - 1120px) / 2)); }
+
+  .yg-wrap { container-type: inline-size; padding: 1rem 0.9rem 0.9rem; }
+
+  /* ---------- shared pieces ---------- */
+  .yg-grid { display: grid; justify-content: center; }
+  .yg-label { font-size: 0.68rem; color: var(--muted); display: flex; align-items: center; font-variant-numeric: tabular-nums; }
+  .yg-label.now { color: var(--accent); font-weight: 700; }
+  .yg-rb { border-radius: 999px; background: var(--empty); pointer-events: none; }
+  .yg-rb.fill { background: var(--c); box-shadow: var(--glow) var(--c), var(--fill-edge); }
+  .yg-rb.ring { background: transparent; box-shadow: inset 0 0 0 1.5px var(--no-ring); }
+  .yg-rb.logged { background: var(--logged); }
+  /* Future days: a tiny dot, so "not yet" never looks like "missed". */
+  .yg-rb.future { background: none; display: grid; place-items: center; }
+  .yg-rb.future::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--line); }
+  .yg-cell {
+    padding: 0; border: 0; border-radius: 10px; background: transparent; z-index: 1; min-width: 0;
+    display: grid; place-items: center;
+  }
+  .yg-cell:disabled { cursor: default; opacity: 1; }
+  /* The ring hugs the dot, not the (bigger) tap area. */
+  .yg-cell::after { content: ""; width: var(--dot); height: var(--dot); border-radius: 50%; transition: box-shadow 0.1s; }
+  .yg-cell:hover:not(:disabled)::after { box-shadow: 0 0 0 2px var(--ink); }
+  .yg-cell.today::after { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink); }
+
+  /* ---------- A: vertical, fits the screen height ---------- */
+  .layout-a .yg-grid {
+    /* 31 rows + the month row must fit below the header and toolbar. */
+    --dot: clamp(13px, calc((100dvh - 250px) / 32 - 3px), 22px);
+    grid-template-columns: 1.7rem repeat(12, minmax(var(--dot), 1fr));
+    grid-auto-rows: var(--dot);
+    row-gap: 3px;
+    column-gap: 2px;
+  }
+  /* Phones scroll anyway: size dots to the width so they're big enough to tap. */
+  @media (max-width: 720px) {
+    .layout-a .yg-grid { --dot: clamp(16px, calc((100cqi - 1.7rem - 24px) / 12 * 0.84), 24px); }
+  }
+  .layout-a .yg-label { justify-content: center; }
+  .layout-a .yg-label.day { justify-content: flex-end; padding-right: 6px; }
+  .layout-a .yg-rb { width: var(--dot); justify-self: center; }
+
+  /* ---------- B: sideways timeline ---------- */
+  .layout-b .yg-grid {
+    --dot: min(28px, calc((100cqi - 3rem - 30 * 3px) / 31));
+    grid-template-columns: 2.6rem repeat(31, var(--dot));
+    grid-auto-rows: var(--dot);
+    column-gap: 3px;
+    row-gap: calc(var(--dot) * 0.42);
+  }
+  .layout-b .yg-label.day { justify-content: center; }
+  .layout-b .yg-label.month { padding-right: 8px; justify-content: flex-end; font-size: 0.74rem; }
+
+  /* ---------- prototype controls (not part of the app) ---------- */
+  .proto {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30;
+    display: flex; gap: 14px; align-items: center; flex-wrap: wrap; justify-content: center;
+    padding: 8px 12px; border-radius: 16px; border: 1px dashed var(--muted);
+    background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(8px);
+    font-size: 0.75rem; color: var(--muted); max-width: calc(100vw - 20px);
+  }
+  .proto .seg { display: inline-flex; gap: 4px; align-items: center; }
+  .proto button { font-size: 0.75rem; padding: 4px 10px; }
+  .proto button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--raised); }
+  .proto .note { color: var(--danger); }
+  .clicked { font-size: 0.78rem; color: var(--muted); text-align: center; margin: 0.6rem 0 0; min-height: 1.2em; }
+  main.yg-main { padding-bottom: 6rem; }
+</style>
+</head>
+<body class="layout-a">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <h1>nano habits</h1>
+    </div>
+    <div class="top-actions">
+      <button class="primary" type="button">check in today</button>
+    </div>
+  </header>
+
+  <main class="yg-main">
+    <div class="toolbar">
+      <div class="year-nav">
+        <button class="icon" type="button" aria-label="Previous year">‹</button>
+        <span id="year-label">2026</span>
+        <button class="icon" type="button" aria-label="Next year" disabled>›</button>
+      </div>
+    </div>
+    <section class="grid-wrap yg-wrap">
+      <div id="grid" class="yg-grid" aria-label="Your year"></div>
+      <div id="legend" class="legend"></div>
+      <p class="clicked" id="clicked"></p>
+    </section>
+  </main>
+
+  <div class="proto" role="group" aria-label="Prototype controls">
+    <span class="seg"><span>layout</span>
+      <button type="button" data-layout="a">A · vertical</button>
+      <button type="button" data-layout="b">B · sideways</button>
+    </span>
+    <span class="seg"><span>color by</span>
+      <button type="button" data-lens="mood">mood</button>
+      <button type="button" data-lens="sleep">sleep</button>
+      <button type="button" data-lens="habit:water">water</button>
+    </span>
+    <span class="note" id="narrow-note" hidden>narrow screen: B falls back to A</span>
+  </div>
+
+<script type="module">
+  import { lensById } from '../js/lenses.js';
+  import { ribbonSegments } from '../js/ribbons.js';
+  import { getAll } from '../js/storage.js';
+  import { MONTH_NAMES, toKey, todayKey, daysInMonth, formatShort } from '../js/dates.js';
+
+  const LABEL_DAYS = new Set([1, 5, 10, 15, 20, 25, 31]);
+  const MONTHS = MONTH_NAMES.map((m) => m.slice(0, 3).toLowerCase());
+  const narrow = matchMedia('(max-width: 720px)');
+
+  let entries = await getAll();
+  if (!Object.keys(entries).length) entries = sampleYear(); // e.g. opened on another origin
+
+  const state = {
+    year: Number(todayKey().slice(0, 4)),
+    layout: location.hash === '#b' ? 'b' : 'a',
+    lens: lensById('mood'),
+  };
+
+  function dayLook(key, today) {
+    if (key > today) return { kind: 'future' };
+    const answers = entries[key];
+    if (!answers) return { kind: 'empty' };
+    return state.lens.look(answers) ?? { kind: 'logged' };
+  }
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  function render() {
+    const layout = narrow.matches ? 'a' : state.layout;
+    document.body.className = `layout-${layout}`;
+    document.getElementById('narrow-note').hidden = !(narrow.matches && state.layout === 'b');
+    document.querySelectorAll('[data-layout]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layout === state.layout)));
+    document.querySelectorAll('[data-lens]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lens === state.lens.id)));
+
+    const sideways = layout === 'b';
+    // (month, day) -> grid position. A: month = column. B: month = row.
+    const at = (node, month, day, span = 1) => {
+      if (sideways) {
+        node.style.gridRow = month + 2;
+        node.style.gridColumn = `${day + 1} / span ${span}`;
+      } else {
+        node.style.gridColumn = month + 2;
+        node.style.gridRow = `${day + 1} / span ${span}`;
+      }
+      return node;
+    };
+
+    const today = todayKey();
+    const thisMonth = state.year === Number(today.slice(0, 4)) ? Number(today.slice(5, 7)) - 1 : -1;
+    const grid = document.getElementById('grid');
+    const frag = document.createDocumentFragment();
+
+    MONTHS.forEach((m, i) => {
+      const label = el('div', `yg-label month${i === thisMonth ? ' now' : ''}`, sideways ? m : m[0]);
+      label.title = MONTH_NAMES[i];
+      frag.append(at(label, i, 0));
+    });
+    for (let day = 1; day <= 31; day++) {
+      frag.append(at(el('div', 'yg-label day', LABEL_DAYS.has(day) ? String(day) : ''), -1, day));
+    }
+
+    for (let month = 0; month < 12; month++) {
+      const keys = [];
+      for (let d = 1; d <= daysInMonth(state.year, month); d++) keys.push(toKey(state.year, month, d));
+      for (const seg of ribbonSegments(keys.map((k) => dayLook(k, today)))) {
+        const rb = at(el('div', `yg-rb ${seg.kind}`), month, seg.start + 1, seg.length);
+        if (seg.color) rb.style.setProperty('--c', seg.color);
+        frag.append(rb);
+      }
+      keys.forEach((key, i) => {
+        const cell = at(el('button', 'yg-cell'), month, i + 1);
+        cell.type = 'button';
+        let label = formatShort(key);
+        if (key > today) cell.disabled = true;
+        else label += entries[key] ? ` · ${state.lens.describe(entries[key])}` : ' · no check-in';
+        if (key === today) cell.classList.add('today');
+        cell.title = label;
+        cell.setAttribute('aria-label', label);
+        cell.addEventListener('click', () => {
+          document.getElementById('clicked').textContent = `tapped ${label.toLowerCase()} (the app would open this day)`;
+        });
+        frag.append(cell);
+      });
+    }
+    grid.replaceChildren(frag);
+
+    const legend = document.getElementById('legend');
+    const item = (color, label, cls = '') => {
+      const s = el('span');
+      const i = el('i', cls);
+      if (color) i.style.background = color;
+      s.append(i, label);
+      return s;
+    };
+    legend.replaceChildren(
+      ...state.lens.legend.map(({ color, label, ring }) => item(ring ? null : color, label, ring ? 'ring' : '')),
+      item('var(--logged)', 'not answered'),
+      item('var(--empty)', 'no check-in'),
+      item(null, 'not yet', 'future-dot'),
+    );
+  }
+
+  document.querySelectorAll('[data-layout]').forEach((b) => b.addEventListener('click', () => {
+    state.layout = b.dataset.layout;
+    history.replaceState(null, '', `#${state.layout}`);
+    render();
+  }));
+  document.querySelectorAll('[data-lens]').forEach((b) => b.addEventListener('click', () => {
+    state.lens = lensById(b.dataset.lens);
+    render();
+  }));
+  narrow.addEventListener('change', render);
+  render();
+
+  /* A sample year when this origin has no data: moods drift in runs. */
+  function sampleYear() {
+    let seed = 7;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const out = {};
+    const year = Number(todayKey().slice(0, 4));
+    let mood = 3;
+    for (let m = 0; m < 12; m++) {
+      for (let d = 1; d <= daysInMonth(year, m); d++) {
+        const key = toKey(year, m, d);
+        if (key > todayKey() || rand() < 0.1) continue;
+        if (rand() < 0.35) mood = Math.max(1, Math.min(5, mood + (rand() < 0.5 ? -1 : 1)));
+        out[key] = {
+          mood,
+          sleepHours: Math.round((5 + mood * 0.6 + rand() * 2) * 2) / 2,
+          water: rand() < 0.4 + mood * 0.08,
+        };
+      }
+    }
+    return out;
+  }
+</script>
+<style>
+  .legend i.future-dot { background: none; box-shadow: none; display: inline-grid; place-items: center; }
+  .legend i.future-dot::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
+</style>
+</body>
+</html>
