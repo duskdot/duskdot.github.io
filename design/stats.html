@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano Habits · Stats</title>
+<script>
+  try {
+    if (JSON.parse(localStorage.getItem('nano-habits:prefs') || '{}').theme === 'light') {
+      document.documentElement.dataset.theme = 'light';
+    }
+  } catch {}
+</script>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  /* Prototype only: the stats under the grid.
+     Laptops: one row per habit, months in a strip.
+     Phones: habit cards, either stacked or in a sideways swipe (toggle below).
+     Tapping a habit colors the grid by it. */
+
+  .st { display: grid; gap: 12px; }
+  .st-top { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 12px; }
+  .st-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .st-label { font-size: 0.72rem; color: var(--muted); }
+  .st-value { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .st-value small { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+  .st-sub { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+
+  /* mood mix: one bar, the year's moods in their colors */
+  .mix-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .mix-head b { font-size: 0.95rem; color: var(--c); }
+  .mix-bar { display: flex; gap: 2px; height: 14px; margin: 10px 0 8px; border-radius: 99px; overflow: hidden; }
+  .mix-bar i { background: var(--c); min-width: 3px; box-shadow: var(--fill-edge); }
+  .mix-key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.72rem; color: var(--muted); }
+  .mix-key span { display: inline-flex; align-items: center; gap: 5px; }
+  .mix-key i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .mix-key b { color: var(--ink); font-weight: 600; }
+
+  /* patterns */
+  .st-patterns p { margin: 6px 0 0; font-size: 0.86rem; line-height: 1.55; }
+  .st-patterns b { font-weight: 600; }
+
+  .st h2 { font-size: 0.86rem; margin: 6px 0 0; }
+
+  /* habit icon */
+  .orb { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    color: var(--c); border: 1.5px solid color-mix(in srgb, var(--c) 60%, transparent);
+    background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .orb svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* month chart: 12 bars, height = share of "yes" that month */
+  .months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; align-items: end; }
+  .months i { display: block; border-radius: 3px 3px 1px 1px; background: var(--c); opacity: 0.85; }
+  .months i.none { background: var(--line); opacity: 1; height: 2px !important; }
+  .months i.now { opacity: 1; box-shadow: 0 0 10px -2px var(--c); }
+  .month-labels { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; font-size: 0.58rem; color: var(--muted); text-align: center; margin-top: 4px; }
+
+  .habit { cursor: pointer; text-align: left; font: inherit; color: inherit; width: 100%; justify-content: stretch; align-items: stretch; }
+  .habit:hover { border-color: color-mix(in srgb, var(--c) 50%, var(--line)); }
+  .habit .rate { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .streak-now b { color: var(--c); }
+
+  /* ---------- laptops: rows ---------- */
+  .rows { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; }
+  .rowh.habit {
+    display: grid; grid-template-columns: 34px minmax(8rem, 1fr) minmax(180px, 2.2fr) 7.5rem 4rem; gap: 14px; align-items: center;
+    padding: 10px 8px; border: 0; border-radius: 12px; background: none;
+  }
+  .rowh.habit:hover { background: var(--raised); }
+  .rowh + .rowh { border-top: 1px solid var(--line); }
+  .rowh .name { font-weight: 600; }
+  .rowh .months { height: 26px; }
+  .rowh .streak-now { font-size: 0.78rem; color: var(--muted); }
+  .rowh .rate { text-align: right; font-size: 1.05rem; }
+  .rows-head { display: grid; grid-template-columns: 34px minmax(8rem, 1fr) minmax(180px, 2.2fr) 7.5rem 4rem; gap: 14px; padding: 6px 8px 2px; font-size: 0.66rem; color: var(--muted); }
+  .rows-head span:last-child { text-align: right; }
+
+  /* ---------- phones: cards ---------- */
+  .card.habit { display: grid; gap: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+  .card .row1 { display: flex; align-items: center; gap: 10px; }
+  .card .name { flex: 1; font-weight: 700; }
+  .card .rate { font-size: 1.3rem; }
+  .card .meta { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted); }
+  .card .months { height: 42px; }
+  .cards { display: grid; gap: 12px; }
+
+  /* swipe: one card at a time, the next one peeking in */
+  .cards.swipe {
+    display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+    margin: 0 -1rem; padding: 0 1rem 2px; scroll-padding-inline: 1rem; scrollbar-width: none;
+  }
+  .cards.swipe::-webkit-scrollbar { display: none; }
+  .cards.swipe .card { flex: 0 0 84%; scroll-snap-align: start; }
+  .dots { display: none; justify-content: center; gap: 6px; margin-top: 2px; }
+  .dots i { width: 6px; height: 6px; border-radius: 99px; background: var(--line); transition: width 0.2s, background 0.2s; }
+  .dots i.on { width: 16px; background: var(--c); }
+  .cards.swipe + .dots { display: flex; }
+
+  .cards, .dots { display: none !important; }
+  @media (max-width: 720px) {
+    .st-top { grid-template-columns: 1fr 1fr; }
+    .st-top .st-mix { grid-column: 1 / -1; }
+    .rows-wrap { display: none; }
+    .cards { display: grid !important; }
+    .cards.swipe { display: flex !important; }
+    .cards.swipe + .dots { display: flex !important; }
+  }
+
+  .picked { font-size: 0.78rem; color: var(--muted); min-height: 1.2em; margin: 0; }
+  .proto {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30;
+    display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 16px;
+    border: 1px dashed var(--muted); background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(8px); font-size: 0.75rem; color: var(--muted); white-space: nowrap;
+  }
+  .proto button { font-size: 0.75rem; padding: 4px 10px; }
+  .proto button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--raised); }
+  .proto .wide-note { display: none; }
+  @media (min-width: 721px) { .proto .seg { display: none; } .proto .wide-note { display: inline; } }
+  main { padding-bottom: 6rem; }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <h1>nano habits</h1>
+    </div>
+    <div class="top-actions"><button class="primary" type="button">check in today</button></div>
+  </header>
+
+  <main>
+    <p class="tagline">(the year grid goes above this)</p>
+    <section class="st" id="st"></section>
+    <p class="picked" id="picked"></p>
+  </main>
+
+  <div class="proto" role="group" aria-label="Prototype controls">
+    <span class="wide-note">laptop: rows · make the window narrow to see phone cards</span>
+    <span class="seg">phone cards
+      <button type="button" data-cards="stack">stacked</button>
+      <button type="button" data-cards="swipe">swipe</button>
+    </span>
+  </div>
+
+<script type="module">
+  import { QUESTIONS, HABITS } from '../js/questions.js';
+  import { iconSvg } from '../js/icons.js';
+  import { streak, habitTest, checkinTest } from '../js/stats.js';
+  import { getAll } from '../js/storage.js';
+  import { todayKey, MONTH_NAMES } from '../js/dates.js';
+
+  const entries = await getAll();
+  const today = todayKey();
+  const year = Number(today.slice(0, 4));
+  const thisMonth = Number(today.slice(5, 7)) - 1;
+  const yearKeys = Object.keys(entries).filter((k) => k.startsWith(`${year}-`));
+  const moodQ = QUESTIONS.find((q) => q.id === 'mood');
+  let cardsMode = location.hash === '#stack' ? 'stack' : 'swipe';
+
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  /* ---------- numbers ---------- */
+
+  const dayOfYear = Math.round((Date.parse(today) - Date.parse(`${year}-01-01`)) / 864e5) + 1;
+  const checkins = streak(entries, checkinTest, today);
+
+  const mix = [0, 0, 0, 0, 0];
+  for (const k of yearKeys) if (entries[k].mood) mix[entries[k].mood - 1]++;
+  const top = mix.indexOf(Math.max(...mix));
+
+  function monthly(id) {
+    const yes = Array(12).fill(0);
+    const answered = Array(12).fill(0);
+    for (const k of yearKeys) {
+      const v = entries[k][id];
+      if (v === undefined) continue;
+      const m = Number(k.slice(5, 7)) - 1;
+      answered[m]++;
+      if (v === true) yes[m]++;
+    }
+    return answered.map((n, m) => (n ? yes[m] / n : null));
+  }
+
+  // Patterns: habits where the mood on yes-days is clearly better than on no-days.
+  function lift(id) {
+    const on = [];
+    const off = [];
+    for (const k of yearKeys) {
+      const a = entries[k];
+      if (!a.mood || a[id] === undefined) continue;
+      (a[id] ? on : off).push(a.mood);
+    }
+    if (on.length < 10 || off.length < 10) return null;
+    const avg = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
+    return { id, on: avg(on), off: avg(off), diff: avg(on) - avg(off) };
+  }
+  const lifts = HABITS.map((q) => lift(q.id)).filter((l) => l && l.diff >= 0.25).sort((a, b) => b.diff - a.diff).slice(0, 2);
+
+  const habitStats = HABITS.map((q) => {
+    const test = habitTest(q.id);
+    const { current, best } = streak(entries, test, today);
+    const answered = yearKeys.filter((k) => test(entries[k]) !== null);
+    const yes = answered.filter((k) => test(entries[k]) === true).length;
+    return { q, current, best, rate: answered.length ? yes / answered.length : null, months: monthly(q.id) };
+  });
+
+  /* ---------- pieces ---------- */
+
+  function box(label, value, sub) {
+    const b = el('div', 'st-box');
+    b.append(el('div', 'st-label', label));
+    const v = el('div', 'st-value');
+    v.append(...value);
+    b.append(v);
+    if (sub) b.append(el('div', 'st-sub', sub));
+    return b;
+  }
+
+  function mixBox() {
+    const b = el('div', 'st-box st-mix');
+    const head = el('div', 'mix-head');
+    const word = el('b', '', `mostly ${moodQ.options[top].label}`);
+    word.style.setProperty('--c', `var(--m${top + 1})`);
+    head.append(el('span', 'st-label', `mood in ${year}`), word);
+    const bar = el('div', 'mix-bar');
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', moodQ.options.map((o, i) => `${o.label}: ${mix[i]} days`).join(', '));
+    const key = el('div', 'mix-key');
+    moodQ.options.forEach((o, i) => {
+      const seg = el('i');
+      seg.style.setProperty('--c', `var(--m${i + 1})`);
+      seg.style.flex = String(mix[i] || 0.001);
+      bar.append(seg);
+      const s = el('span');
+      const dot = el('i');
+      dot.style.setProperty('--c', `var(--m${i + 1})`);
+      s.append(dot, o.label, el('b', '', String(mix[i])));
+      key.append(s);
+    });
+    b.append(head, bar, key);
+    return b;
+  }
+
+  const DID = {
+    wokeOnTime: ['woke up on time', "didn't"],
+    water: ['drank enough water', "didn't"],
+    exercise: ['exercised', "didn't"],
+    meals: ['ate proper meals', "didn't"],
+    screen: ['kept screen time in check', "didn't"],
+    connect: ['talked to someone you care about', "didn't"],
+  };
+
+  function patterns() {
+    const b = el('div', 'st-box st-patterns');
+    b.append(el('div', 'st-label', 'patterns'));
+    if (!lifts.length) {
+      b.append(el('p', '', 'not enough check-ins yet to spot any.'));
+      return b;
+    }
+    for (const l of lifts) {
+      const on = moodQ.options[Math.round(l.on) - 1].label;
+      const off = moodQ.options[Math.round(l.off) - 1].label;
+      const [did, didnt] = DID[l.id];
+      const p = el('p');
+      const habit = el('b', '', did);
+      habit.style.color = `var(--h-${l.id})`;
+      if (on === off) p.append('when you ', habit, ', your mood was a bit better on average.');
+      else p.append('when you ', habit, `, your mood was usually ${on}. when you ${didnt}, usually ${off}.`);
+      b.append(p);
+    }
+    return b;
+  }
+
+  function months(values) {
+    const m = el('div', 'months');
+    m.setAttribute('aria-hidden', 'true');
+    values.forEach((v, i) => {
+      const bar = el('i', v === null ? 'none' : i === thisMonth ? 'now' : '');
+      if (v !== null) bar.style.height = `${Math.max(8, v * 100)}%`;
+      bar.title = `${MONTH_NAMES[i]}: ${v === null ? 'no answers' : `${Math.round(v * 100)}% yes`}`;
+      m.append(bar);
+    });
+    return m;
+  }
+
+  function orb(id) {
+    const o = el('span', 'orb');
+    o.innerHTML = iconSvg(id);
+    return o;
+  }
+
+  const pct = (r) => (r === null ? '–' : `${Math.round(r * 100)}%`);
+  const label = (h) => `${h.q.habit}: ${pct(h.rate)} yes this year, ${h.current}-day streak, best ${h.best}. Show on the grid.`;
+
+  function pick(h) {
+    document.getElementById('picked').textContent = `(prototype) the grid would switch to ${h.q.habit.toLowerCase()}.`;
+  }
+
+  function cardsView() {
+    const wrap = el('div', `cards${cardsMode === 'swipe' ? ' swipe' : ''}`);
+    for (const h of habitStats) {
+      const c = el('button', 'card habit');
+      c.type = 'button';
+      c.style.setProperty('--c', `var(--h-${h.q.id})`);
+      c.setAttribute('aria-label', label(h));
+      const r1 = el('div', 'row1');
+      r1.append(orb(h.q.id), el('span', 'name', h.q.habit.toLowerCase()), el('span', 'rate', pct(h.rate)));
+      const meta = el('div', 'meta');
+      const now = el('span', 'streak-now');
+      now.append(h.current ? el('b', '', `${h.current}-day streak`) : 'no streak');
+      meta.append(now, el('span', '', `best ${h.best}d`));
+      const labels = el('div', 'month-labels');
+      MONTH_NAMES.forEach((m) => labels.append(el('span', '', m[0].toLowerCase())));
+      const chart = el('div');
+      chart.append(months(h.months), labels);
+      c.append(r1, chart, meta);
+      c.addEventListener('click', () => pick(h));
+      wrap.append(c);
+    }
+
+    // dots under the swipe, colored like the card you're on
+    const dots = el('div', 'dots');
+    dots.setAttribute('aria-hidden', 'true');
+    habitStats.forEach((h) => {
+      const d = el('i');
+      d.style.setProperty('--c', `var(--h-${h.q.id})`);
+      dots.append(d);
+    });
+    const markDot = () => {
+      const card = wrap.firstElementChild;
+      if (!card) return;
+      const step = card.getBoundingClientRect().width + 10;
+      const i = Math.min(habitStats.length - 1, Math.round(wrap.scrollLeft / step));
+      [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
+    };
+    wrap.addEventListener('scroll', markDot, { passive: true });
+    dots.firstElementChild.classList.add('on'); // first card to start with
+    return [wrap, dots];
+  }
+
+  function rowsView() {
+    const wrap = el('div', 'rows rows-wrap');
+    const head = el('div', 'rows-head');
+    head.append(el('span'), el('span', '', 'habit'), el('span', '', 'by month'), el('span', '', 'streak'), el('span', '', 'this year'));
+    wrap.append(head);
+    for (const h of habitStats) {
+      const r = el('button', 'rowh habit');
+      r.type = 'button';
+      r.style.setProperty('--c', `var(--h-${h.q.id})`);
+      r.setAttribute('aria-label', label(h));
+      const now = el('span', 'streak-now');
+      now.append(h.current ? el('b', '', `${h.current}d`) : '0d', ` · best ${h.best}d`);
+      r.append(orb(h.q.id), el('span', 'name', h.q.habit.toLowerCase()), months(h.months), now, el('span', 'rate', pct(h.rate)));
+      r.addEventListener('click', () => pick(h));
+      wrap.append(r);
+    }
+    return wrap;
+  }
+
+  function render() {
+    document.querySelectorAll('[data-cards]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cards === cardsMode)));
+    const topRow = el('div', 'st-top');
+    const logged = el('span');
+    logged.append(String(yearKeys.length), el('small', '', ` / ${dayOfYear}`));
+    const streakVal = el('span');
+    streakVal.append(`${checkins.current}`, el('small', '', ' days'));
+    topRow.append(
+      box('days logged', [logged], `${Math.round((yearKeys.length / dayOfYear) * 100)}% of days so far`),
+      box('check-in streak', [streakVal], `best: ${checkins.best} days`),
+      mixBox(),
+    );
+    document.getElementById('st').replaceChildren(topRow, patterns(), el('h2', '', 'habits'), rowsView(), ...cardsView());
+  }
+
+  document.querySelectorAll('[data-cards]').forEach((b) => b.addEventListener('click', () => {
+    cardsMode = b.dataset.cards;
+    history.replaceState(null, '', `#${cardsMode}`);
+    render();
+  }));
+  render();
+</script>
+</body>
+</html>

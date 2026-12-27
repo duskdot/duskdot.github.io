@@ -1,7 +1,9 @@
 import { QUESTIONS, HABITS } from './questions.js';
 import { LENSES, lensById, countLooks, legendRows } from './lenses.js';
 import * as store from './storage.js';
-import { streak, habitTest, checkinTest } from './stats.js';
+import {
+  streak, habitTest, checkinTest, daysLogged, moodMix, yesRate, monthlyRates, moodPatterns,
+} from './stats.js';
 import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
 import { createDayView } from './day-view.js';
@@ -119,65 +121,195 @@ function legendItem({ kind, color, label, count }) {
   return item;
 }
 
-/* ---------------- stats ---------------- */
+/* ---------------- stats (see design/stats.html) ---------------- */
 
-function stat(label, value, sub) {
-  const box = el('div', 'stat');
-  box.append(el('div', 'label', label), el('div', 'value', value));
-  if (sub) box.append(el('div', 'sub', sub));
+const pct = (r) => (r === null ? '–' : `${Math.round(r * 100)}%`);
+const dayWord = (n) => (n === 1 ? 'day' : 'days');
+
+function statBox(label, value, sub, className = '') {
+  const box = el('div', `st-box ${className}`.trim());
+  box.append(el('div', 'st-label', label));
+  if (value) box.append(value);
+  if (sub) box.append(el('div', 'st-sub', sub));
   return box;
 }
 
+function bigNumber(n, small) {
+  const v = el('div', 'st-value', String(n));
+  v.append(el('small', '', small));
+  return v;
+}
+
+function moodMixBox(year) {
+  const moodQ = QUESTIONS.find((q) => q.id === 'mood');
+  const { counts, top } = moodMix(state.entries, year, moodQ.options.length);
+  const box = el('div', 'st-box st-mix');
+  const head = el('div', 'st-mix-head');
+  head.append(el('span', 'st-label', `mood in ${year}`));
+  if (top !== null) {
+    const word = el('b', '', `mostly ${moodQ.options[top].label}`);
+    word.style.setProperty('--c', `var(--m${top + 1})`);
+    head.append(word);
+  }
+  const bar = el('div', 'st-mix-bar');
+  bar.setAttribute('role', 'img');
+  bar.setAttribute(
+    'aria-label',
+    top === null ? 'no mood answers yet' : moodQ.options.map((o, i) => `${o.label}: ${counts[i]} days`).join(', '),
+  );
+  const key = el('div', 'st-mix-key');
+  moodQ.options.forEach((o, i) => {
+    if (counts[i]) {
+      const seg = el('i');
+      seg.style.setProperty('--c', `var(--m${i + 1})`);
+      seg.style.flex = String(counts[i]);
+      bar.append(seg);
+    }
+    const item = el('span');
+    const dot = el('i');
+    dot.style.setProperty('--c', `var(--m${i + 1})`);
+    item.append(dot, o.label, el('b', '', String(counts[i])));
+    key.append(item);
+  });
+  box.append(head, bar, key);
+  return box;
+}
+
+function patternsBox(year) {
+  const moodQ = QUESTIONS.find((q) => q.id === 'mood');
+  const box = statBox('patterns', null, null, 'st-patterns');
+  const found = moodPatterns(state.entries, year, HABITS.map((q) => q.id));
+  if (!found.length) {
+    box.append(el('p', '', 'not enough check-ins yet to spot any.'));
+    return box;
+  }
+  for (const f of found) {
+    const q = HABITS.find((h) => h.id === f.id);
+    const on = moodQ.options[Math.round(f.on) - 1].label;
+    const off = moodQ.options[Math.round(f.off) - 1].label;
+    const habit = el('b', '', q.did);
+    habit.style.color = `var(--h-${q.id})`;
+    const p = el('p');
+    if (on === off) p.append('when you ', habit, ', your mood was a bit better on average.');
+    else p.append('when you ', habit, `, your mood was usually ${on}. when you didn't, usually ${off}.`);
+    box.append(p);
+  }
+  return box;
+}
+
+function monthBars(rates, nowMonth) {
+  const bars = el('div', 'st-months');
+  bars.setAttribute('aria-hidden', 'true');
+  rates.forEach((r, m) => {
+    const bar = el('i', r === null ? 'none' : m === nowMonth ? 'now' : '');
+    if (r !== null) bar.style.height = `${Math.max(8, r * 100)}%`;
+    bar.title = `${MONTH_NAMES[m]}: ${r === null ? 'no answers' : `${pct(r)} yes`}`;
+    bars.append(bar);
+  });
+  return bars;
+}
+
+function habitOrb(id) {
+  const orb = el('span', 'st-orb');
+  orb.setAttribute('aria-hidden', 'true');
+  orb.innerHTML = iconSvg(id);
+  return orb;
+}
+
+function habitButton(h, className) {
+  const btn = el('button', `st-habit ${className}`);
+  btn.type = 'button';
+  btn.dataset.lens = `habit:${h.q.id}`;
+  btn.style.setProperty('--c', `var(--h-${h.q.id})`);
+  const streakText = h.current ? `${h.current}-day streak` : 'no streak';
+  btn.setAttribute(
+    'aria-label',
+    `${h.q.habit}: ${h.rate === null ? 'not answered yet' : `${pct(h.rate)} yes`} in ${state.year}, ${streakText}, best ${h.best} ${dayWord(h.best)}. Show on the grid.`,
+  );
+  return btn;
+}
+
+function habitRows(stats, nowMonth) {
+  const wrap = el('div', 'st-rows');
+  const head = el('div', 'st-rows-head');
+  head.setAttribute('aria-hidden', 'true');
+  head.append(el('span'), el('span', '', 'habit'), el('span', '', 'by month'), el('span', '', 'streak'), el('span', '', 'this year'));
+  wrap.append(head);
+  for (const h of stats) {
+    const row = habitButton(h, 'st-row');
+    const streakNow = el('span', 'st-streak');
+    streakNow.append(h.current ? el('b', '', `${h.current}d`) : '0d', ` · best ${h.best}d`);
+    row.append(
+      habitOrb(h.q.id),
+      el('span', 'st-name', h.q.habit.toLowerCase()),
+      monthBars(h.months, nowMonth),
+      streakNow,
+      el('span', 'st-rate', pct(h.rate)),
+    );
+    wrap.append(row);
+  }
+  return wrap;
+}
+
+function habitCards(stats, nowMonth) {
+  const wrap = el('div', 'st-cards');
+  for (const h of stats) {
+    const card = habitButton(h, 'st-card');
+    const head = el('div', 'st-card-head');
+    head.append(habitOrb(h.q.id), el('span', 'st-name', h.q.habit.toLowerCase()), el('span', 'st-rate', pct(h.rate)));
+    const labels = el('div', 'st-mlabels');
+    labels.setAttribute('aria-hidden', 'true');
+    MONTH_NAMES.forEach((m) => labels.append(el('span', '', m[0].toLowerCase())));
+    const chart = el('div');
+    chart.append(monthBars(h.months, nowMonth), labels);
+    const meta = el('div', 'st-meta');
+    const streakNow = el('span', 'st-streak');
+    streakNow.append(h.current ? el('b', '', `${h.current}-day streak`) : 'no streak');
+    meta.append(streakNow, el('span', '', `best ${h.best}d`));
+    card.append(head, chart, meta);
+    wrap.append(card);
+  }
+  return wrap;
+}
+
+// Both habit layouts are built; CSS shows rows on laptops and cards on phones.
 function renderStats() {
   const { entries, year } = state;
   const today = todayKey();
-  const yearKeys = Object.keys(entries).filter((k) => k.startsWith(`${year}-`));
+  const nowMonth = year === Number(today.slice(0, 4)) ? Number(today.slice(5, 7)) - 1 : -1;
 
-  const logged = yearKeys.length;
+  const days = daysLogged(entries, year, today);
+  const isPast = year < Number(today.slice(0, 4));
   const checkins = streak(entries, checkinTest, today);
-  const moods = yearKeys.map((k) => entries[k].mood).filter((v) => typeof v === 'number');
-  const avgMood = moods.length ? moods.reduce((s, v) => s + v, 0) / moods.length : null;
-  const moodQ = QUESTIONS.find((q) => q.id === 'mood');
-  const moodOpt = avgMood === null ? null : moodQ.options[Math.round(avgMood) - 1];
 
-  const habits = el('div', 'habits');
-  habits.append(el('h2', '', 'habits'));
-  const table = el('table');
-  const head = el('tr');
-  ['habit', 'streak', 'best', `yes in ${year}`].forEach((h) => head.append(el('th', '', h)));
-  table.append(head);
-  for (const q of HABITS) {
-    const test = habitTest(q.id);
-    const { current, best } = streak(entries, test, today);
-    const answered = yearKeys.filter((k) => test(entries[k]) !== null);
-    const yes = answered.filter((k) => test(entries[k]) === true).length;
-    const row = el('tr');
-    row.style.setProperty('--c', `var(--h-${q.id})`);
-    const nameCell = el('td');
-    nameCell.append(el('span', 'dot'), q.habit);
-    const streakCell = el('td', current > 0 ? 'streak' : '', `${current}d`);
-    row.append(
-      nameCell,
-      streakCell,
-      el('td', '', `${best}d`),
-      el('td', '', answered.length ? `${Math.round((yes / answered.length) * 100)}%` : '–'),
-    );
-    table.append(row);
-  }
-  habits.append(table);
+  const stats = HABITS.map((q) => ({
+    q,
+    ...streak(entries, habitTest(q.id), today),
+    rate: yesRate(entries, year, q.id),
+    months: monthlyRates(entries, year, q.id),
+  }));
 
-  const moodStat = stat(
-    `avg mood ${year}`,
-    avgMood === null ? '–' : `${moodOpt.emoji} ${avgMood.toFixed(1)}`,
-    moodOpt ? `mostly ${moodOpt.label}` : 'no mood answers yet',
+  const top = el('div', 'st-top');
+  top.append(
+    statBox(
+      'days logged',
+      bigNumber(days.logged, ` / ${days.total}`),
+      days.share === null ? 'this year hasn\'t started' : `${pct(days.share)} of ${isPast ? 'the year' : 'days so far'}`,
+    ),
+    statBox(
+      'check-in streak',
+      bigNumber(checkins.current, ` ${dayWord(checkins.current)}`),
+      `best: ${checkins.best} ${dayWord(checkins.best)}`,
+    ),
+    moodMixBox(year),
   );
-  if (moodOpt) moodStat.querySelector('.value').style.color = `var(--m${moodOpt.value})`;
 
   $('#stats').replaceChildren(
-    stat(`days logged ${year}`, String(logged)),
-    stat('check-in streak', `${checkins.current}d`, `best ${checkins.best}d`),
-    moodStat,
-    habits,
+    top,
+    patternsBox(year),
+    el('h2', '', 'habits'),
+    habitRows(stats, nowMonth),
+    habitCards(stats, nowMonth),
   );
 }
 
@@ -361,6 +493,20 @@ function setupLensChips() {
   showLens();
 }
 
+// Tapping a habit in the stats shows it on the grid: pick its lens, then bring
+// the lens chips and grid into view with focus on the chosen chip.
+function setupHabitLinks() {
+  $('#stats').addEventListener('click', (e) => {
+    const habit = e.target.closest('.st-habit');
+    if (!habit) return;
+    pickLens(habit.dataset.lens);
+    const chip = document.querySelector(`.lenses .chip[data-lens="${habit.dataset.lens}"]`);
+    chip?.focus({ preventScroll: true });
+    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('.lenses').scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+  });
+}
+
 function setupThemeToggle() {
   const btn = $('#theme-btn');
   const show = () => {
@@ -383,6 +529,7 @@ async function init() {
   checkin = createCheckin($('#checkin'));
   setupLensChips();
   setupThemeToggle();
+  setupHabitLinks();
   dayView = createDayView($('#day'), {
     getEntries: () => state.entries,
     isWide: sidewaysQuery,

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { streak, habitTest, checkinTest } from '../js/stats.js';
+import {
+  streak, habitTest, checkinTest, daysSoFar, daysLogged, moodMix, yesRate, monthlyRates, moodPatterns,
+} from '../js/stats.js';
 
 const water = habitTest('water');
 const TODAY = '2026-12-26';
@@ -67,4 +69,77 @@ test('check-in streak counts any logged day', () => {
     '2026-12-26': { water: false },
   };
   assert.deepEqual(streak(entries, checkinTest, TODAY), { current: 3, best: 3 });
+});
+
+/* ---------- year numbers ---------- */
+
+test('days so far counts today, the whole of past years, and none of future ones', () => {
+  assert.equal(daysSoFar(2026, '2026-01-01'), 1);
+  assert.equal(daysSoFar(2026, '2026-12-26'), 360);
+  assert.equal(daysSoFar(2024, '2026-12-26'), 366);
+  assert.equal(daysSoFar(2027, '2026-12-26'), 0);
+});
+
+test('days logged only counts this year, up to today', () => {
+  const entries = {
+    '2025-12-31': { mood: 3 },
+    '2026-01-01': { mood: 3 },
+    '2026-01-02': { note: 'x' },
+    '2026-12-30': { mood: 3 }, // somehow in the future: ignored
+  };
+  assert.deepEqual(daysLogged(entries, 2026, '2026-01-04'), { logged: 2, total: 4, share: 0.5 });
+  assert.equal(daysLogged({}, 2027, '2026-12-26').share, null);
+});
+
+test('mood mix counts each mood and finds the most common one', () => {
+  const entries = {
+    '2026-03-01': { mood: 2 },
+    '2026-03-02': { mood: 4 },
+    '2026-03-03': { mood: 4 },
+    '2026-03-04': { water: true },
+    '2025-03-04': { mood: 1 },
+  };
+  assert.deepEqual(moodMix(entries, 2026), { counts: [0, 1, 0, 2, 0], top: 3 });
+  assert.deepEqual(moodMix({}, 2026), { counts: [0, 0, 0, 0, 0], top: null });
+});
+
+test('yes rate ignores days the habit was not answered', () => {
+  const entries = {
+    '2026-05-01': { water: true },
+    '2026-05-02': { water: false },
+    '2026-05-03': { water: true },
+    '2026-05-04': { mood: 3 },
+  };
+  assert.equal(yesRate(entries, 2026, 'water'), 2 / 3);
+  assert.equal(yesRate(entries, 2026, 'exercise'), null);
+});
+
+test('monthly rates give one value per month, null where nothing was answered', () => {
+  const entries = {
+    '2026-01-10': { water: true },
+    '2026-01-11': { water: false },
+    '2026-12-01': { water: true },
+  };
+  const rates = monthlyRates(entries, 2026, 'water');
+  assert.equal(rates.length, 12);
+  assert.equal(rates[0], 0.5);
+  assert.equal(rates[1], null);
+  assert.equal(rates[11], 1);
+});
+
+test('mood patterns need enough days on both sides and a clear gap', () => {
+  const entries = {};
+  let day = 1;
+  const add = (answers) => {
+    const d = new Date(2026, 0, day++);
+    entries[`2026-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`] = answers;
+  };
+  for (let i = 0; i < 10; i++) add({ mood: 4, water: true, exercise: true });
+  for (let i = 0; i < 10; i++) add({ mood: 2, water: false, exercise: true });
+  for (let i = 0; i < 9; i++) add({ mood: 3, exercise: false });
+
+  const found = moodPatterns(entries, 2026, ['water', 'exercise', 'meals']);
+  assert.equal(found.length, 1); // exercise has only 9 "no" days; meals never answered
+  assert.deepEqual(found[0], { id: 'water', on: 4, off: 2, gap: 2 });
+  assert.deepEqual(moodPatterns(entries, 2026, ['water'], { minDays: 11 }), []);
 });
