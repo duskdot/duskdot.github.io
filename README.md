@@ -16,10 +16,15 @@ exercise…), and that day's square fills in. Switch what the colors mean with
 ES modules don't load from `file://`, so serve the folder:
 
 ```bash
-python3 -m http.server 8123
+python3 scripts/dev-server.py
 ```
 
-Then open http://localhost:8123.
+Then open http://127.0.0.1:8123/. This server tells the browser not to cache, so a
+reload always picks up every changed file. (Plain `python3 -m http.server` works too,
+but a browser can then mix a cached old script with new ones and the page won't start.)
+
+Data lives in the browser per address: `127.0.0.1:8123` and `localhost:8123` each keep
+their own separate year.
 
 ## Tests
 
