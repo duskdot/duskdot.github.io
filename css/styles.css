@@ -550,6 +550,19 @@ dialog.checkin::backdrop { background: rgba(6, 7, 14, 0.6); backdrop-filter: blu
   .ck-edit { opacity: 1; }
 }
 
+/* ---------- shown only if the app fails to start ---------- */
+
+.boot-fail {
+  position: fixed; z-index: 40; left: 50%; top: 5rem; transform: translateX(-50%);
+  width: min(420px, calc(100vw - 2rem));
+  display: grid; gap: 0.9rem; justify-items: start;
+  padding: 1.1rem 1.2rem; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--line);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+}
+.boot-fail p { margin: 0; font-size: 0.86rem; line-height: 1.5; color: var(--muted); }
+.boot-fail b { color: var(--ink); }
+
 /* ---------- toast ---------- */
 
 .toast {

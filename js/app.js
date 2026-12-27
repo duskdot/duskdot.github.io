@@ -389,6 +389,7 @@ async function init() {
   $('#import-input').addEventListener('change', importBackup);
 
   await reload();
+  document.documentElement.dataset.ready = 'yes'; // see #boot-fail in index.html
 
   // Opening the app is the reminder: ask today's questions once per visit.
   const today = todayKey();

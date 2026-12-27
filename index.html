@@ -73,5 +73,16 @@
   <dialog id="checkin" class="checkin" aria-label="Daily check-in"></dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="boot-fail" class="boot-fail" role="alert" hidden>
+    <p><b>nano habits didn't finish loading.</b><br>a reload usually fixes it. your days are safe in this browser.</p>
+    <button class="primary" type="button" onclick="location.reload()">reload</button>
+  </div>
+  <script>
+    // If the app never says it's ready (a script failed to load, or crashed while
+    // starting), say so plainly instead of leaving a half-drawn page.
+    addEventListener('load', () => setTimeout(() => {
+      if (document.documentElement.dataset.ready !== 'yes') document.getElementById('boot-fail').hidden = false;
+    }, 1500));
+  </script>
 </body>
 </html>
