@@ -288,10 +288,12 @@ export function createCheckin(dialog) {
     const mid = el('div', 'ck-card-mid');
     const orb = el('div', 'ck-orb');
     orb.innerHTML = iconSvg(q.id);
-    const days = s.streaks[q.id] ?? 0;
+    const { days = 0, last = 0 } = s.streaks[q.id] ?? {};
     const streak = el('span', 'ck-streak');
-    if (days) streak.append(el('i'), el('b', '', `${days}-day`), streakLine(days).replace(`${days}-day`, ''));
-    else streak.textContent = streakLine(0);
+    const lead = days ? `${days}-day` : last >= 3 ? `${last} days` : '';
+    const words = streakLine(days, last);
+    if (lead) streak.append(el('i'), el('b', '', lead), words.slice(lead.length));
+    else streak.textContent = words;
     mid.append(orb, el('div', 'ck-card-name', shortName(q)), streak);
 
     const hints = el('div', 'ck-card-hints');
@@ -497,8 +499,8 @@ export function createCheckin(dialog) {
     else e.currentTarget.disabled = false;
   }
 
+  // No "are you sure?" here: clearing can be undone from the toast.
   async function clearDay() {
-    if (!confirm(`Clear all answers for ${formatLong(s.date)}?`)) return;
     const ok = await s.onClear();
     if (ok) close();
   }
