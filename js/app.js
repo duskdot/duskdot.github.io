@@ -1,10 +1,11 @@
 import { QUESTIONS, HABITS } from './questions.js';
-import { LENSES, lensById } from './lenses.js';
+import { LENSES, lensById, countLooks, legendRows } from './lenses.js';
 import * as store from './storage.js';
 import { streak, habitTest, checkinTest } from './stats.js';
 import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
 import { gridArea, dayLabel } from './grid-layout.js';
+import { iconSvg } from './icons.js';
 import {
   MONTH_NAMES, toKey, todayKey, addDays, daysInMonth, formatShort,
 } from './dates.js';
@@ -65,11 +66,14 @@ function renderGrid() {
     frag.append(place(el('div', 'daynum', dayLabel(day)), -1, day));
   }
 
+  const allLooks = [];
   for (let month = 0; month < 12; month++) {
     const keys = [];
     for (let day = 1; day <= daysInMonth(year, month); day++) keys.push(toKey(year, month, day));
+    const looks = keys.map((k) => dayLook(k, today));
+    allLooks.push(...looks);
 
-    for (const seg of ribbonSegments(keys.map((k) => dayLook(k, today)))) {
+    for (const seg of ribbonSegments(looks)) {
       const shape = place(el('div', `ribbon ${seg.kind}`), month, seg.start + 1, seg.length);
       shape.setAttribute('aria-hidden', 'true');
       if (seg.color) shape.style.setProperty('--c', seg.color);
@@ -93,23 +97,23 @@ function renderGrid() {
   grid.replaceChildren(frag);
 
   const legend = $('#legend');
-  legend.replaceChildren(
-    ...lens.legend.map(({ color, label, ring }) => legendItem(ring ? null : color, label, ring ? 'ring' : '')),
-    legendItem('var(--logged)', 'not answered'),
-    legendItem('var(--empty)', 'no check-in'),
-    legendItem(null, 'not yet', 'future'),
-  );
+  legend.replaceChildren(...legendRows(lens, countLooks(allLooks)).map(legendItem));
 
   $('#year-label').textContent = year;
   $('#next-year').disabled = year >= new Date().getFullYear();
   $('#prev-year').disabled = year <= 2000;
 }
 
-function legendItem(color, label, kind = '') {
+// One legend entry: a swatch, its label, and how many days this year look like it.
+function legendItem({ kind, color, label, count }) {
   const item = el('span');
-  const swatch = el('i', kind);
+  const swatch = el('i', kind === 'ring' || kind === 'future' ? kind : '');
   if (color) swatch.style.background = color;
   item.append(swatch, label);
+  if (count !== undefined) {
+    item.append(el('b', '', String(count)));
+    item.setAttribute('aria-label', `${label || 'unlabeled'}: ${count} day${count === 1 ? '' : 's'}`);
+  }
   return item;
 }
 
@@ -281,22 +285,69 @@ function toast(message) {
 
 /* ---------------- wiring ---------------- */
 
-function setupLensSelect() {
-  const select = $('#lens-select');
-  const habits = el('optgroup');
-  habits.label = 'Habits';
-  for (const lens of LENSES) {
-    const opt = el('option', '', lens.label);
-    opt.value = lens.id;
-    (lens.group === 'Habits' ? habits : select).append(opt);
+/* Lens chips: two rows (day-wide lenses, then habits). Together they act as
+   one set of radio buttons: arrow keys move and pick, Tab stops once per row. */
+function lensChip(lens) {
+  const chip = el('button', 'chip');
+  chip.type = 'button';
+  chip.setAttribute('role', 'radio');
+  chip.dataset.lens = lens.id;
+  chip.style.setProperty('--c', lens.dot);
+  if (lens.habitId) {
+    const ico = el('span', 'ico');
+    ico.innerHTML = iconSvg(lens.habitId);
+    chip.append(ico);
+  } else {
+    const ramp = el('span', 'ramp');
+    ramp.setAttribute('aria-hidden', 'true');
+    for (const { color } of lens.legend) {
+      const i = el('i');
+      i.style.background = color;
+      ramp.append(i);
+    }
+    chip.append(ramp);
   }
-  select.append(habits);
-  select.value = state.lens.id;
-  select.addEventListener('change', () => {
-    state.lens = lensById(select.value);
-    store.setPrefs({ lens: state.lens.id });
-    renderGrid();
+  chip.append(lens.label.toLowerCase());
+  return chip;
+}
+
+function showLens() {
+  document.querySelectorAll('.lenses [role="radiogroup"]').forEach((group) => {
+    const chips = [...group.querySelectorAll('.chip')];
+    chips.forEach((c) => {
+      const on = c.dataset.lens === state.lens.id;
+      c.setAttribute('aria-checked', String(on));
+      c.tabIndex = on ? 0 : -1;
+    });
+    if (!chips.some((c) => c.tabIndex === 0)) chips[0].tabIndex = 0;
   });
+}
+
+function pickLens(id) {
+  state.lens = lensById(id);
+  store.setPrefs({ lens: state.lens.id });
+  showLens();
+  renderGrid();
+}
+
+function setupLensChips() {
+  for (const lens of LENSES) $(lens.habitId ? '#lens-habits' : '#lens-day').append(lensChip(lens));
+  const box = $('.lenses');
+  box.addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (chip) pickLens(chip.dataset.lens);
+  });
+  box.addEventListener('keydown', (e) => {
+    const chip = e.target.closest('.chip');
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (!chip || !step) return;
+    e.preventDefault();
+    const row = [...chip.parentElement.querySelectorAll('.chip')];
+    const next = row[(row.indexOf(chip) + step + row.length) % row.length];
+    pickLens(next.dataset.lens);
+    next.focus();
+  });
+  showLens();
 }
 
 function setupThemeToggle() {
@@ -319,7 +370,7 @@ function setupThemeToggle() {
 
 async function init() {
   checkin = createCheckin($('#checkin'));
-  setupLensSelect();
+  setupLensChips();
   setupThemeToggle();
   sidewaysQuery.addEventListener('change', renderGrid);
 
