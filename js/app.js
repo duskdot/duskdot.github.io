@@ -11,6 +11,7 @@ import {
 import {
   TIMES, niceTime, offerAt, offerHeadline, shouldAskMove, isIos, installWay, iosSteps, isAndroid, reminderIcs, googleCalendarUrl,
 } from './coming-back.js';
+import { EVENTS, visitPath, countUrl, shouldCount } from './counts.js';
 import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
 import { createDayView } from './day-view.js';
@@ -46,6 +47,24 @@ const state = {
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const checkinCount = () => Object.keys(state.entries).length;
+
+// Anonymous counts on the live site (see js/counts.js): a visit, and a few moments by name.
+const counter = {
+  endpoint: document.querySelector('meta[name="nano-counter"]')?.content ?? '',
+  get on() {
+    return shouldCount({
+      live: document.documentElement.dataset.live === 'on',
+      endpoint: this.endpoint,
+      gpc: navigator.globalPrivacyControl === true,
+      dnt: navigator.doNotTrack,
+    });
+  },
+};
+function count(path, event = false) {
+  if (!counter.on) return;
+  const pixel = new Image();
+  pixel.src = countUrl(counter.endpoint, { path, event });
+}
 
 // The grid shows your entries, or the example year while it's on.
 let exampleCache = null;
@@ -776,6 +795,10 @@ function openCheckin(date) {
       // Android only: one short tick. Chrome refuses (and logs) without a tap first.
       if (!reducedMotion.matches && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(12);
       // The very first check-in: after the new dot arrives, ask once about coming back.
+      if (!before[date]) {
+        count(EVENTS.checkin, true);
+        if (!Object.keys(before).length) count(EVENTS.firstCheckin, true);
+      }
       // On the 1st, 3rd and 10th check-in: after the new dot arrives, the sheet about coming back.
       const covered = keepMoment(Object.keys(before).length);
       if (covered) {
@@ -882,6 +905,7 @@ addEventListener('beforeinstallprompt', (e) => {
   if (document.documentElement.dataset.ready === 'yes') renderKeepRow();
 });
 addEventListener('appinstalled', () => {
+  count(EVENTS.installed, true);
   install.prompt = null;
   install.done = true;
   if (document.documentElement.dataset.ready === 'yes') renderKeepRow();
@@ -1106,12 +1130,14 @@ async function pasteDays() {
   closeKeep({ restore: false });
   endIntro({ animate: false });
   await applyCopy(() => store.importData(data), `brought over ${take} day${take === 1 ? '' : 's'}.`);
+  count(EVENTS.daysMoved, true);
 }
 
 function addReminder(google) {
   const url = location.origin + location.pathname;
   const { time } = keep;
   store.setPrefs({ reminderAt: time });
+  count(EVENTS.reminder, true);
   if (google) {
     window.open(googleCalendarUrl({ time, url, today: todayKey() }), '_blank', 'noopener');
     keepDone('almost there.', `check it says ${niceTime(time)} every day, then save it in google calendar.`);
@@ -1158,6 +1184,7 @@ async function saveCopy() {
   render();
   const n = checkinCount();
   toast(`copy saved. ${n} day${n === 1 ? '' : 's'} in it.`);
+  count(EVENTS.copySaved, true);
 }
 
 function saveCsv() {
@@ -1540,8 +1567,10 @@ async function init() {
   });
   setupDrop();
   $('#keep').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeKeep(); } });
+  count(visitPath(homeWay() === 'installed'));
+  $('#counts-note').hidden = !counter.on;
   // Offline: only the built site (GitHub Pages) has a service worker; the dev server never caches.
-  if (document.documentElement.dataset.sw === 'on' && 'serviceWorker' in navigator) {
+  if (document.documentElement.dataset.live === 'on' && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
