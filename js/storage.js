@@ -90,11 +90,15 @@ export async function exportData() {
   };
 }
 
+function checkBackup(obj) {
+  if (!obj || obj.app !== 'nano-habits' || typeof obj.entries !== 'object' || obj.entries === null) {
+    throw new Error("that's not a nano habits copy.");
+  }
+}
+
 /** Merges a backup into this browser; for each day the newer edit wins. Returns days changed. */
 export async function importData(obj) {
-  if (!obj || obj.app !== 'nano-habits' || typeof obj.entries !== 'object') {
-    throw new Error("That file isn't a Nano Habits backup.");
-  }
+  checkBackup(obj);
   const incoming = normalize(obj).entries;
   let changed = 0;
   commit((d) => {
@@ -107,6 +111,46 @@ export async function importData(obj) {
     }
   });
   return changed;
+}
+
+/**
+ * Makes a backup the whole truth: its days, and every other day here cleared.
+ * Everything gets a fresh edit time, so a later sync sees this as the newest
+ * change. Returns the number of days kept.
+ */
+export async function replaceAll(obj) {
+  checkBackup(obj);
+  const incoming = normalize(obj).entries;
+  const now = Date.now();
+  let kept = 0;
+  commit((d) => {
+    for (const date of Object.keys(d.entries)) {
+      if (!incoming[date]) d.entries[date] = { deleted: true, updatedAt: now };
+    }
+    for (const [date, e] of Object.entries(incoming)) {
+      d.entries[date] = e.deleted ? { deleted: true, updatedAt: now } : { answers: e.answers, updatedAt: now };
+      if (!e.deleted) kept++;
+    }
+  });
+  return kept;
+}
+
+/**
+ * The raw records right now, edit times included, read without waiting: only
+ * for status lines like "3 check-ins since your last copy". Don't change them.
+ */
+export function rawEntriesNow() {
+  return load().entries;
+}
+
+/** Everything as it is now, to put back with restore(): undo after bringing in a copy. */
+export async function snapshot() {
+  return JSON.parse(JSON.stringify(load()));
+}
+
+export async function restore(snap) {
+  const back = normalize(snap);
+  commit((d) => { d.entries = back.entries; });
 }
 
 export function getPrefs() {

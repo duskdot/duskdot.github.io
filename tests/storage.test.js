@@ -98,8 +98,8 @@ test('a newer delete in a backup removes the day', async () => {
 });
 
 test('import rejects files that are not Nano Habits backups', async () => {
-  await assert.rejects(store.importData({ hello: 'world' }), /isn't a Nano Habits backup/);
-  await assert.rejects(store.importData(null), /isn't a Nano Habits backup/);
+  await assert.rejects(store.importData({ hello: 'world' }), /not a nano habits copy/);
+  await assert.rejects(store.importData(null), /not a nano habits copy/);
 });
 
 test('import skips malformed dates and entries', async () => {
@@ -119,4 +119,24 @@ test('preferences are stored separately and merge', () => {
   store.setPrefs({ lens: 'sleep' });
   store.setPrefs({ other: 1 });
   assert.deepEqual(store.getPrefs(), { lens: 'sleep', other: 1 });
+});
+
+test('replacing with a backup clears the other days, and undo puts it all back', async () => {
+  await store.saveEntry('2026-01-01', { mood: 2 });
+  await store.saveEntry('2026-01-02', { mood: 3 });
+  const before = await store.snapshot();
+  const kept = await store.replaceAll({
+    app: 'nano-habits',
+    version: 1,
+    entries: { '2026-01-02': { answers: { mood: 5 }, updatedAt: 1 }, '2026-02-01': { answers: { mood: 4 }, updatedAt: 1 } },
+  });
+  assert.equal(kept, 2);
+  assert.deepEqual(await store.getAll(), { '2026-01-02': { mood: 5 }, '2026-02-01': { mood: 4 } });
+  const raw = JSON.parse(ls.getItem(KEY)).entries;
+  assert.equal(raw['2026-01-01'].deleted, true); // a marker, for a later sync
+  assert.ok(raw['2026-01-02'].updatedAt > 1); // the copy is now the newest edit
+
+  await store.restore(before);
+  assert.deepEqual(await store.getAll(), { '2026-01-01': { mood: 2 }, '2026-01-02': { mood: 3 } });
+  await assert.rejects(store.replaceAll({ app: 'other' }), /not a nano habits copy/);
 });
