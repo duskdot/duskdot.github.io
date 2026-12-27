@@ -4,8 +4,9 @@ import * as store from './storage.js';
 import { streak, habitTest, checkinTest } from './stats.js';
 import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
+import { gridArea, dayLabel } from './grid-layout.js';
 import {
-  MONTH_INITIALS, MONTH_NAMES, toKey, todayKey, addDays, daysInMonth, formatShort,
+  MONTH_NAMES, toKey, todayKey, addDays, daysInMonth, formatShort,
 } from './dates.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -25,10 +26,11 @@ const state = {
 
 /* ---------------- grid ---------------- */
 
-/** Places a grid child at a month column and day row (both 1-based day, 0-based month). */
+// Wider screens show the year sideways (months as rows); phones keep it vertical.
+const sidewaysQuery = matchMedia('(min-width: 721px)');
+
 function place(node, month, day, span = 1) {
-  node.style.gridColumn = month + 2;
-  node.style.gridRow = `${day + 1} / span ${span}`;
+  Object.assign(node.style, gridArea(month, day, span, sidewaysQuery.matches));
   return node;
 }
 
@@ -49,15 +51,18 @@ function renderGrid() {
   const { year, lens, entries } = state;
   const frag = document.createDocumentFragment();
 
-  MONTH_INITIALS.forEach((m, i) => {
-    const head = el('div', 'month', m);
-    head.title = MONTH_NAMES[i];
-    head.style.gridColumn = i + 2;
-    head.style.gridRow = 1;
+  const sideways = sidewaysQuery.matches;
+  const thisMonth = year === Number(today.slice(0, 4)) ? Number(today.slice(5, 7)) - 1 : -1;
+  grid.classList.toggle('sideways', sideways);
+
+  MONTH_NAMES.forEach((name, i) => {
+    const short = name.slice(0, 3).toLowerCase();
+    const head = place(el('div', `month${i === thisMonth ? ' now' : ''}`, sideways ? short : short[0]), i, 0);
+    head.title = name;
     frag.append(head);
   });
   for (let day = 1; day <= 31; day++) {
-    frag.append(place(el('div', 'daynum', String(day)), -1, day));
+    frag.append(place(el('div', 'daynum', dayLabel(day)), -1, day));
   }
 
   for (let month = 0; month < 12; month++) {
@@ -89,9 +94,10 @@ function renderGrid() {
 
   const legend = $('#legend');
   legend.replaceChildren(
-    ...lens.legend.map(({ color, label, ring }) => legendItem(color, label, ring)),
+    ...lens.legend.map(({ color, label, ring }) => legendItem(ring ? null : color, label, ring ? 'ring' : '')),
     legendItem('var(--logged)', 'not answered'),
     legendItem('var(--empty)', 'no check-in'),
+    legendItem(null, 'not yet', 'future'),
   );
 
   $('#year-label').textContent = year;
@@ -99,10 +105,10 @@ function renderGrid() {
   $('#prev-year').disabled = year <= 2000;
 }
 
-function legendItem(color, label, ring = false) {
+function legendItem(color, label, kind = '') {
   const item = el('span');
-  const swatch = el('i', ring ? 'ring' : '');
-  if (!ring) swatch.style.background = color;
+  const swatch = el('i', kind);
+  if (color) swatch.style.background = color;
   item.append(swatch, label);
   return item;
 }
@@ -315,6 +321,7 @@ async function init() {
   checkin = createCheckin($('#checkin'));
   setupLensSelect();
   setupThemeToggle();
+  sidewaysQuery.addEventListener('change', renderGrid);
 
   $('#grid').addEventListener('click', (e) => {
     const cell = e.target.closest('.cell[data-date]');
