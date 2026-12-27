@@ -3,8 +3,9 @@ import { LENSES, lensById } from './lenses.js';
 import * as store from './storage.js';
 import { streak, habitTest, checkinTest } from './stats.js';
 import { ribbonSegments } from './ribbons.js';
+import { createCheckin } from './checkin.js';
 import {
-  MONTH_INITIALS, MONTH_NAMES, toKey, todayKey, daysInMonth, formatLong, formatShort,
+  MONTH_INITIALS, MONTH_NAMES, toKey, todayKey, addDays, daysInMonth, formatShort,
 } from './dates.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -20,7 +21,6 @@ const state = {
   entries: {},
   year: new Date().getFullYear(),
   lens: lensById(store.getPrefs().lens),
-  editing: null,
 };
 
 /* ---------------- grid ---------------- */
@@ -184,156 +184,46 @@ async function reload() {
   render();
 }
 
-/* ---------------- check-in form ---------------- */
+/* ---------------- check-in ---------------- */
 
-function buildQuestions() {
-  const wrap = $('#questions');
-  QUESTIONS.forEach((q, i) => {
-    const fs = el('fieldset', 'q');
-    fs.dataset.id = q.id;
-    const legend = el('legend');
-    legend.append(el('span', 'num', `${String(i + 1).padStart(2, '0')} /`), q.text);
-    fs.append(legend);
+let checkin;
 
-    if (q.type === 'scale' || q.type === 'yesno') {
-      // Each answer lights up in the color it will paint the grid with.
-      const ramp = q.id === 'energy' ? 'e' : 'm';
-      const options = q.type === 'yesno'
-        ? [
-          { value: true, label: 'yes', className: 'yes', color: `var(--h-${q.id})` },
-          { value: false, label: 'no', className: 'no', color: 'var(--no-ring)' },
-        ]
-        : q.options.map((o) => ({ ...o, color: `var(--${ramp}${o.value})` }));
-      const row = el('div', `choices ${q.type} ${q.id}`);
-      for (const o of options) {
-        const label = el('label', `choice ${o.className ?? ''}`);
-        label.style.setProperty('--c', o.color);
-        const input = el('input');
-        input.type = 'radio';
-        input.name = q.id;
-        input.value = String(o.value);
-        const face = el('span');
-        if (o.emoji) face.append(el('b', '', o.emoji), el('small', '', o.label));
-        else face.textContent = o.label;
-        if (o.emoji && o.emoji !== o.label) {
-          input.setAttribute('aria-label', o.hint ? `${o.label} (${o.hint})` : o.label);
-          if (o.hint) label.title = o.hint;
-        }
-        label.append(input, face);
-        row.append(label);
-      }
-      fs.append(row);
-    } else if (q.type === 'number') {
-      const row = el('div', 'number-row');
-      const input = el('input');
-      input.type = 'number';
-      input.name = q.id;
-      input.inputMode = 'decimal';
-      Object.assign(input, { min: q.min, max: q.max, step: q.step, placeholder: q.placeholder ?? '' });
-      input.setAttribute('aria-label', q.text);
-      row.append(input, el('span', 'unit', 'hours'));
-      fs.append(row);
-    } else {
-      const input = el('input');
-      input.type = 'text';
-      input.name = q.id;
-      input.maxLength = q.maxLength ?? 140;
-      input.placeholder = q.placeholder ?? '';
-      input.setAttribute('aria-label', q.text);
-      fs.append(input);
-    }
-    wrap.append(fs);
-  });
-
-  // Let a second tap on a selected choice clear it, so any answer can be undone.
-  let lastChecked = {};
-  wrap.addEventListener('pointerdown', (e) => {
-    const input = e.target.closest('.choice')?.querySelector('input');
-    if (input) lastChecked = { name: input.name, value: input.value, was: input.checked };
-  });
-  wrap.addEventListener('click', (e) => {
-    const input = e.target.closest('.choice input');
-    if (input && lastChecked.was && lastChecked.name === input.name && lastChecked.value === input.value) {
-      input.checked = false;
-      lastChecked = {};
-    }
-  });
-}
-
-function fillForm(answers = {}) {
-  const form = $('#checkin-form');
-  for (const q of QUESTIONS) {
-    const v = answers[q.id];
-    if (q.type === 'scale' || q.type === 'yesno') {
-      form.querySelectorAll(`input[name="${q.id}"]`).forEach((input) => {
-        input.checked = v !== undefined && input.value === String(v);
-      });
-    } else {
-      form.elements[q.id].value = v ?? '';
-    }
-  }
-}
-
-function readForm() {
-  const form = $('#checkin-form');
-  const answers = {};
-  for (const q of QUESTIONS) {
-    if (q.type === 'scale' || q.type === 'yesno') {
-      const checked = form.querySelector(`input[name="${q.id}"]:checked`);
-      if (checked) answers[q.id] = q.type === 'yesno' ? checked.value === 'true' : Number(checked.value);
-    } else if (q.type === 'number') {
-      const raw = form.elements[q.id].value;
-      const n = parseFloat(raw);
-      if (raw !== '' && Number.isFinite(n)) answers[q.id] = Math.min(q.max, Math.max(q.min, n));
-    } else {
-      const text = form.elements[q.id].value.trim();
-      if (text) answers[q.id] = text;
-    }
-  }
-  return answers;
+// Each habit card shows the streak leading into that day.
+function streaksBefore(date) {
+  const dayBefore = addDays(date, -1);
+  return Object.fromEntries(
+    HABITS.map((q) => [q.id, streak(state.entries, habitTest(q.id), dayBefore).current]),
+  );
 }
 
 function openCheckin(date) {
-  state.editing = date;
-  const isToday = date === todayKey();
-  $('#checkin-eyebrow').textContent = isToday ? "today's check-in" : 'check-in';
-  $('#checkin-date').textContent = formatLong(date);
-  $('#delete-btn').hidden = !state.entries[date];
-  fillForm(state.entries[date]);
-  $('#questions').scrollTop = 0;
-  $('#checkin').showModal();
-}
-
-async function saveCheckin(e) {
-  e.preventDefault();
-  const answers = readForm();
-  if (!Object.keys(answers).length) {
-    toast('Answer at least one question to save the day.');
-    return;
-  }
-  try {
-    await store.saveEntry(state.editing, answers);
-  } catch (err) {
-    toast(err.message);
-    return;
-  }
-  $('#checkin').close();
-  await reload();
-  toast(state.editing === todayKey() ? 'Saved. See you tomorrow!' : `Saved ${formatShort(state.editing)}.`);
-}
-
-async function clearDay() {
-  const date = state.editing;
-  if (!confirm(`Clear all answers for ${formatLong(date)}?`)) return;
-  try {
-    await store.deleteEntry(date);
-  } catch (err) {
-    toast(err.message);
-    return;
-  }
-  $('#checkin').close();
-  await reload();
-  toast(`Cleared ${formatShort(date)}.`);
+  checkin.open({
+    date,
+    answers: state.entries[date],
+    streaks: streaksBefore(date),
+    async onSave(answers) {
+      try {
+        await store.saveEntry(date, answers);
+      } catch (err) {
+        toast(err.message);
+        return false;
+      }
+      await reload();
+      toast(date === todayKey() ? 'saved. see you tomorrow.' : `saved ${formatShort(date).toLowerCase()}.`);
+      return true;
+    },
+    async onClear() {
+      try {
+        await store.deleteEntry(date);
+      } catch (err) {
+        toast(err.message);
+        return false;
+      }
+      await reload();
+      toast(`cleared ${formatShort(date).toLowerCase()}.`);
+      return true;
+    },
+  });
 }
 
 /* ---------------- backup ---------------- */
@@ -422,7 +312,7 @@ function setupThemeToggle() {
 }
 
 async function init() {
-  buildQuestions();
+  checkin = createCheckin($('#checkin'));
   setupLensSelect();
   setupThemeToggle();
 
@@ -437,9 +327,6 @@ async function init() {
   });
   $('#prev-year').addEventListener('click', () => { state.year--; render(); });
   $('#next-year').addEventListener('click', () => { state.year++; render(); });
-  $('#checkin-form').addEventListener('submit', saveCheckin);
-  $('#cancel-btn').addEventListener('click', () => $('#checkin').close());
-  $('#delete-btn').addEventListener('click', clearDay);
   $('#export-btn').addEventListener('click', exportBackup);
   $('#import-input').addEventListener('change', importBackup);
 
