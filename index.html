@@ -14,13 +14,15 @@
   <header class="top">
     <div class="brand">
       <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <h1>Nano Habits</h1>
+      <h1>nano habits</h1>
     </div>
-    <button id="checkin-btn" class="primary" type="button">Check in today</button>
+    <div class="top-actions">
+      <button id="checkin-btn" class="primary" type="button">check in today</button>
+    </div>
   </header>
 
   <main>
-    <p class="tagline">One tiny check-in a day. One pixel a day. Watch your year take shape.</p>
+    <p class="tagline">one tiny check-in a day. watch your year flow.</p>
 
     <section class="toolbar" aria-label="Grid controls">
       <div class="year-nav">
@@ -29,7 +31,7 @@
         <button id="next-year" class="icon" type="button" aria-label="Next year">›</button>
       </div>
       <label class="lens">
-        <span>Color by</span>
+        <span>color by</span>
         <select id="lens-select"></select>
       </label>
     </section>
@@ -42,11 +44,11 @@
     <section id="stats" class="stats" aria-label="Stats"></section>
 
     <section class="data">
-      <h2>Your data</h2>
+      <h2>your data</h2>
       <p>Everything stays in this browser: no account, no server. Clearing your browser data erases it, so export a backup now and then. Importing a backup also moves your year to another device.</p>
       <div class="row">
-        <button id="export-btn" type="button">Export backup</button>
-        <label class="button" for="import-input">Import backup</label>
+        <button id="export-btn" type="button">export backup</button>
+        <label class="button" for="import-input">import backup</label>
         <input id="import-input" type="file" accept="application/json,.json" hidden>
       </div>
     </section>
@@ -55,15 +57,15 @@
   <dialog id="checkin" aria-labelledby="checkin-date">
     <form id="checkin-form" novalidate>
       <header>
-        <p id="checkin-eyebrow" class="eyebrow">Daily check-in</p>
+        <p id="checkin-eyebrow" class="eyebrow">daily check-in</p>
         <h2 id="checkin-date"></h2>
       </header>
       <div id="questions" class="questions"></div>
       <footer>
-        <button id="delete-btn" class="ghost danger" type="button">Clear day</button>
+        <button id="delete-btn" class="ghost danger" type="button">clear day</button>
         <span class="spacer"></span>
-        <button id="cancel-btn" type="button">Cancel</button>
-        <button class="primary" type="submit">Save</button>
+        <button id="cancel-btn" type="button">cancel</button>
+        <button class="primary" type="submit">save →</button>
       </footer>
     </form>
   </dialog>

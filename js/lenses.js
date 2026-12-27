@@ -1,82 +1,91 @@
 // A lens decides what the year grid's colors mean. Each lens gives:
-//   color(answers)    -> a CSS color, or null when that day has no answer for it
+//   look(answers)     -> { kind: 'fill', color } | { kind: 'ring' } | null (not answered)
 //   describe(answers) -> short text for the tooltip / screen readers
-//   legend            -> [{ color, label }]
+//   legend            -> [{ color, label }] or [{ ring: true, label }]
+//   dot               -> the lens's signature color, for its switcher chip
+//
+// Colors are CSS variables from styles.css, so they follow the theme:
+//   --m1..5  mood, as inner weather (stormy indigo .. sunny yellow)
+//   --e1..5  energy, a dim-to-bright amber battery
+//   --z1..5  sleep, night sky: more rest, more light
+//   --h-<id> one color per habit (water is aqua, exercise is coral, ...)
 
 import { QUESTIONS, HABITS, scoreDay } from './questions.js';
 
-const SCALE = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)'];
 const byId = Object.fromEntries(QUESTIONS.map((q) => [q.id, q]));
+const fill = (color) => ({ kind: 'fill', color });
+const RING = { kind: 'ring' };
+const ramp = (prefix) => [1, 2, 3, 4, 5].map((i) => `var(--${prefix}${i})`);
 
-function scaleLens(id, label) {
+function scaleLens(id, label, prefix) {
   const q = byId[id];
+  const colors = ramp(prefix);
+  const option = (a) => q.options.find((o) => o.value === a[id]);
   return {
     id,
     label,
-    color: (a) => (typeof a[id] === 'number' ? SCALE[a[id] - 1] ?? null : null),
-    describe: (a) => {
-      const opt = q.options.find((o) => o.value === a[id]);
-      return opt ? `${label}: ${opt.label}` : `${label}: not answered`;
-    },
-    legend: q.options.map((o, i) => ({ color: SCALE[i], label: o.label })),
+    dot: colors[3],
+    look: (a) => (option(a) ? fill(colors[a[id] - 1]) : null),
+    describe: (a) => `${label}: ${option(a)?.label ?? 'not answered'}`,
+    legend: q.options.map((o, i) => ({ color: colors[i], label: o.label })),
   };
 }
 
+const SLEEP_COLORS = ramp('z');
 const SLEEP_BUCKETS = [
-  { max: 5, color: 'var(--s1)', label: 'Under 5h' },
-  { max: 6, color: 'var(--s2)', label: '5–6h' },
-  { max: 7, color: 'var(--s3)', label: '6–7h' },
-  { max: 9.001, color: 'var(--s5)', label: '7–9h' },
-  { max: Infinity, color: 'var(--over)', label: 'Over 9h' },
+  { below: 5, label: 'under 5h' },
+  { below: 6, label: '5–6h' },
+  { below: 7, label: '6–7h' },
+  { below: 9.001, label: '7–9h' },
+  { below: Infinity, label: 'over 9h' },
 ];
 
 const sleepLens = {
   id: 'sleep',
   label: 'Sleep',
-  color: (a) => {
+  dot: SLEEP_COLORS[3],
+  look: (a) => {
     if (typeof a.sleepHours !== 'number') return null;
-    return SLEEP_BUCKETS.find((b) => a.sleepHours < b.max).color;
+    return fill(SLEEP_COLORS[SLEEP_BUCKETS.findIndex((b) => a.sleepHours < b.below)]);
   },
   describe: (a) => (typeof a.sleepHours === 'number' ? `Sleep: ${a.sleepHours}h` : 'Sleep: not answered'),
-  legend: SLEEP_BUCKETS.map(({ color, label }) => ({ color, label })),
+  legend: SLEEP_BUCKETS.map((b, i) => ({ color: SLEEP_COLORS[i], label: b.label })),
 };
 
+const MOOD_COLORS = ramp('m');
 const scoreLens = {
   id: 'score',
   label: 'Day score',
-  color: (a) => {
+  dot: MOOD_COLORS[4],
+  look: (a) => {
     const s = scoreDay(a);
-    return s === null ? null : SCALE[Math.min(4, Math.floor(s * 5))];
+    return s === null ? null : fill(MOOD_COLORS[Math.min(4, Math.floor(s * 5))]);
   },
   describe: (a) => {
     const s = scoreDay(a);
     return s === null ? 'Day score: not enough answers' : `Day score: ${Math.round(s * 100)}/100`;
   },
-  legend: [
-    { color: SCALE[0], label: 'Rough' },
-    { color: SCALE[1], label: '' },
-    { color: SCALE[2], label: '' },
-    { color: SCALE[3], label: '' },
-    { color: SCALE[4], label: 'Great' },
-  ],
+  legend: MOOD_COLORS.map((color, i) => ({ color, label: ['rough', '', '', '', 'great'][i] })),
 };
 
-const habitLenses = HABITS.map((q) => ({
-  id: `habit:${q.id}`,
-  label: q.habit,
-  group: 'Habits',
-  color: (a) => (a[q.id] === true ? 'var(--yes)' : a[q.id] === false ? 'var(--no)' : null),
-  describe: (a) => `${q.habit}: ${a[q.id] === true ? 'yes' : a[q.id] === false ? 'no' : 'not answered'}`,
-  legend: [
-    { color: 'var(--yes)', label: 'Yes' },
-    { color: 'var(--no)', label: 'No' },
-  ],
-}));
+const habitLenses = HABITS.map((q) => {
+  const color = `var(--h-${q.id})`;
+  return {
+    id: `habit:${q.id}`,
+    label: q.habit,
+    group: 'Habits',
+    habitId: q.id,
+    dot: color,
+    look: (a) => (a[q.id] === true ? fill(color) : a[q.id] === false ? RING : null),
+    describe: (a) => `${q.habit}: ${a[q.id] === true ? 'yes' : a[q.id] === false ? 'no' : 'not answered'}`,
+    legend: [{ color, label: 'yes' }, { ring: true, label: 'no' }],
+  };
+});
 
 export const LENSES = [
-  scaleLens('mood', 'Mood'),
+  scaleLens('mood', 'Mood', 'm'),
   scoreLens,
-  scaleLens('energy', 'Energy'),
+  scaleLens('energy', 'Energy', 'e'),
   sleepLens,
   ...habitLenses,
 ];

@@ -55,9 +55,13 @@ function renderGrid() {
         cell.classList.add('future');
         cell.disabled = true;
       } else if (answers) {
-        const color = lens.color(answers);
-        if (color) cell.style.background = color;
-        else cell.classList.add('logged');
+        const look = lens.look(answers);
+        if (look?.kind === 'fill') {
+          cell.classList.add('fill');
+          cell.style.setProperty('--c', look.color);
+        } else {
+          cell.classList.add(look?.kind === 'ring' ? 'ring' : 'logged');
+        }
         label += ` · ${lens.describe(answers)}`;
       } else {
         label += ' · no check-in';
@@ -72,15 +76,9 @@ function renderGrid() {
 
   const legend = $('#legend');
   legend.replaceChildren(
-    ...lens.legend.map(({ color, label }) => {
-      const item = el('span');
-      const swatch = el('i');
-      swatch.style.background = color;
-      item.append(swatch, label);
-      return item;
-    }),
-    legendItem('var(--logged)', 'Not answered'),
-    legendItem('var(--empty)', 'No check-in'),
+    ...lens.legend.map(({ color, label, ring }) => legendItem(color, label, ring)),
+    legendItem('var(--logged)', 'not answered'),
+    legendItem('var(--empty)', 'no check-in'),
   );
 
   $('#year-label').textContent = year;
@@ -88,10 +86,10 @@ function renderGrid() {
   $('#prev-year').disabled = year <= 2000;
 }
 
-function legendItem(color, label) {
+function legendItem(color, label, ring = false) {
   const item = el('span');
-  const swatch = el('i');
-  swatch.style.background = color;
+  const swatch = el('i', ring ? 'ring' : '');
+  if (!ring) swatch.style.background = color;
   item.append(swatch, label);
   return item;
 }
@@ -118,10 +116,10 @@ function renderStats() {
   const moodOpt = avgMood === null ? null : moodQ.options[Math.round(avgMood) - 1];
 
   const habits = el('div', 'habits');
-  habits.append(el('h2', '', 'Habits'));
+  habits.append(el('h2', '', 'habits'));
   const table = el('table');
   const head = el('tr');
-  ['Habit', 'Streak', 'Best', `Yes in ${year}`].forEach((h) => head.append(el('th', '', h)));
+  ['habit', 'streak', 'best', `yes in ${year}`].forEach((h) => head.append(el('th', '', h)));
   table.append(head);
   for (const q of HABITS) {
     const test = habitTest(q.id);
@@ -129,11 +127,12 @@ function renderStats() {
     const answered = yearKeys.filter((k) => test(entries[k]) !== null);
     const yes = answered.filter((k) => test(entries[k]) === true).length;
     const row = el('tr');
-    const streakCell = el('td');
-    if (current >= 3) streakCell.append(el('span', 'fire', '🔥 '));
-    streakCell.append(`${current}d`);
+    row.style.setProperty('--c', `var(--h-${q.id})`);
+    const nameCell = el('td');
+    nameCell.append(el('span', 'dot'), q.habit);
+    const streakCell = el('td', current > 0 ? 'streak' : '', `${current}d`);
     row.append(
-      el('td', '', q.habit),
+      nameCell,
       streakCell,
       el('td', '', `${best}d`),
       el('td', '', answered.length ? `${Math.round((yes / answered.length) * 100)}%` : '–'),
@@ -142,20 +141,23 @@ function renderStats() {
   }
   habits.append(table);
 
+  const moodStat = stat(
+    `avg mood ${year}`,
+    avgMood === null ? '–' : `${moodOpt.emoji} ${avgMood.toFixed(1)}`,
+    moodOpt ? `mostly ${moodOpt.label}` : 'no mood answers yet',
+  );
+  if (moodOpt) moodStat.querySelector('.value').style.color = `var(--m${moodOpt.value})`;
+
   $('#stats').replaceChildren(
-    stat(`Days logged in ${year}`, String(logged)),
-    stat('Check-in streak', `${checkins.current}d`, `Best: ${checkins.best}d`),
-    stat(
-      `Average mood in ${year}`,
-      avgMood === null ? '–' : `${moodOpt.emoji} ${avgMood.toFixed(1)}`,
-      moodOpt ? moodOpt.label : 'No mood answers yet',
-    ),
+    stat(`days logged ${year}`, String(logged)),
+    stat('check-in streak', `${checkins.current}d`, `best ${checkins.best}d`),
+    moodStat,
     habits,
   );
 }
 
 function renderCheckinButton() {
-  $('#checkin-btn').textContent = state.entries[todayKey()] ? 'Edit today' : 'Check in today';
+  $('#checkin-btn').textContent = state.entries[todayKey()] ? 'edit today' : 'check in today';
 }
 
 function render() {
@@ -176,15 +178,23 @@ function buildQuestions() {
   QUESTIONS.forEach((q, i) => {
     const fs = el('fieldset', 'q');
     fs.dataset.id = q.id;
-    fs.append(el('legend', '', `${i + 1}. ${q.text}`));
+    const legend = el('legend');
+    legend.append(el('span', 'num', `${String(i + 1).padStart(2, '0')} /`), q.text);
+    fs.append(legend);
 
     if (q.type === 'scale' || q.type === 'yesno') {
+      // Each answer lights up in the color it will paint the grid with.
+      const ramp = q.id === 'energy' ? 'e' : 'm';
       const options = q.type === 'yesno'
-        ? [{ value: true, label: 'Yes' }, { value: false, label: 'No' }]
-        : q.options;
-      const row = el('div', `choices ${q.type}`);
+        ? [
+          { value: true, label: 'yes', className: 'yes', color: `var(--h-${q.id})` },
+          { value: false, label: 'no', className: 'no', color: 'var(--no-ring)' },
+        ]
+        : q.options.map((o) => ({ ...o, color: `var(--${ramp}${o.value})` }));
+      const row = el('div', `choices ${q.type} ${q.id}`);
       for (const o of options) {
-        const label = el('label', 'choice');
+        const label = el('label', `choice ${o.className ?? ''}`);
+        label.style.setProperty('--c', o.color);
         const input = el('input');
         input.type = 'radio';
         input.name = q.id;
@@ -192,7 +202,10 @@ function buildQuestions() {
         const face = el('span');
         if (o.emoji) face.append(el('b', '', o.emoji), el('small', '', o.label));
         else face.textContent = o.label;
-        if (o.emoji && o.emoji !== o.label) input.setAttribute('aria-label', o.label);
+        if (o.emoji && o.emoji !== o.label) {
+          input.setAttribute('aria-label', o.hint ? `${o.label} (${o.hint})` : o.label);
+          if (o.hint) label.title = o.hint;
+        }
         label.append(input, face);
         row.append(label);
       }
@@ -270,7 +283,7 @@ function readForm() {
 function openCheckin(date) {
   state.editing = date;
   const isToday = date === todayKey();
-  $('#checkin-eyebrow').textContent = isToday ? "Today's check-in" : 'Check-in';
+  $('#checkin-eyebrow').textContent = isToday ? "today's check-in" : 'check-in';
   $('#checkin-date').textContent = formatLong(date);
   $('#delete-btn').hidden = !state.entries[date];
   fillForm(state.entries[date]);
