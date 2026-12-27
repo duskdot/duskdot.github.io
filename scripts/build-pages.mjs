@@ -14,11 +14,13 @@ import { fileURLToPath } from 'node:url';
 // prototype-only fonts.
 export const FILES = [
   'index.html',
+  'manifest.webmanifest',
+  'sw.js',
   'css/styles.css',
   'fonts/recursive-latin-full-normal.woff2',
   'fonts/LICENSE-recursive.txt',
 ];
-export const DIRS = ['js'];
+export const DIRS = ['js', 'icons'];
 
 // Every relative import or re-export in a module: from './x.js' → from './x.js?v=...'
 export function versionImports(source, v) {
@@ -33,6 +35,25 @@ export function versionCss(source, v) {
 // href/src to local css, js and fonts in the page
 export function versionHtml(source, v) {
   return source.replace(/\b(href|src)="((?:css|js|fonts)\/[^"?]+)"/g, `$1="$2?v=${v}"`);
+}
+
+// The page tells the app it's the built site, so only here does the service worker start.
+export function markBuilt(html) {
+  return html.replace(/<html\b([^>]*)>/, '<html$1 data-sw="on">');
+}
+
+// What the service worker saves for offline: every file the page asks for, as it asks for it.
+export function swAssets(names, v) {
+  return names
+    .filter((n) => n !== 'index.html' && n !== 'sw.js' && !n.endsWith('.txt'))
+    .map((n) => (/^(css|js|fonts)\//.test(n) ? `${n}?v=${v}` : n))
+    .sort();
+}
+
+export function fillServiceWorker(source, v, assets) {
+  return source
+    .replace("const VERSION = 'dev';", `const VERSION = '${v}';`)
+    .replace('const ASSETS = [];', `const ASSETS = ${JSON.stringify(assets)};`);
 }
 
 export function hashOf(contents) {
@@ -60,7 +81,8 @@ export async function build(root, outDir) {
   for (const [name, data] of contents) {
     const target = join(outDir, name);
     await mkdir(dirname(target), { recursive: true });
-    if (name.endsWith('.html')) await writeFile(target, versionHtml(data.toString(), v));
+    if (name === 'sw.js') await writeFile(target, fillServiceWorker(data.toString(), v, swAssets(names, v)));
+    else if (name.endsWith('.html')) await writeFile(target, markBuilt(versionHtml(data.toString(), v)));
     else if (name.endsWith('.css')) await writeFile(target, versionCss(data.toString(), v));
     else if (name.endsWith('.js')) await writeFile(target, versionImports(data.toString(), v));
     else await cp(join(root, name), target);

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, versionImports, versionCss, versionHtml } from '../scripts/build-pages.mjs';
+import { build, versionImports, versionCss, versionHtml, markBuilt } from '../scripts/build-pages.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -21,6 +21,10 @@ test('css font urls and page links get the version', () => {
     '<link rel="stylesheet" href="css/styles.css?v=v1"><script type="module" src="js/app.js?v=v1"></script><link rel="icon" href="data:x">');
 });
 
+test('only the built page turns on the service worker', () => {
+  assert.equal(markBuilt('<!DOCTYPE html>\n<html lang="en">\n<head>'), '<!DOCTYPE html>\n<html lang="en" data-sw="on">\n<head>');
+});
+
 test('the real build: only the app, every module on one version, same files same version', async () => {
   const out = await mkdtemp(join(tmpdir(), 'nano-pages-'));
   try {
@@ -29,7 +33,7 @@ test('the real build: only the app, every module on one version, same files same
     assert.equal(first.version, again.version);
 
     const top = (await readdir(out)).sort();
-    assert.deepEqual(top, ['css', 'fonts', 'index.html', 'js']);
+    assert.deepEqual(top, ['css', 'fonts', 'icons', 'index.html', 'js', 'manifest.webmanifest', 'sw.js']);
     assert.deepEqual((await readdir(join(out, 'fonts'))).sort(), ['LICENSE-recursive.txt', 'recursive-latin-full-normal.woff2']);
 
     const v = `?v=${first.version}`;
@@ -39,6 +43,16 @@ test('the real build: only the app, every module on one version, same files same
     assert.match(html, new RegExp(`href="fonts/recursive-latin-full-normal.woff2\\${v}"`));
     const css = await readFile(join(out, 'css/styles.css'), 'utf8');
     assert.ok(css.includes(`url(../fonts/recursive-latin-full-normal.woff2${v})`), 'font url matches the preload');
+
+    assert.match(html, /<html lang="en" data-sw="on">/);
+
+    // the service worker saves exactly what the page asks for, under this deploy's name
+    const sw = await readFile(join(out, 'sw.js'), 'utf8');
+    assert.ok(sw.includes(`const VERSION = '${first.version}';`));
+    const assets = JSON.parse(sw.match(/const ASSETS = (\[.*\]);/)[1]);
+    assert.ok(assets.includes(`js/app.js${v}`) && assets.includes(`css/styles.css${v}`) && assets.includes(`fonts/recursive-latin-full-normal.woff2${v}`));
+    assert.ok(assets.includes('manifest.webmanifest') && assets.includes('icons/icon-192.png'));
+    assert.ok(!assets.some((a) => a === 'index.html' || a === 'sw.js' || a.endsWith('.txt')));
 
     // every relative import in every module carries the same version, so no module loads twice
     for (const name of await readdir(join(out, 'js'))) {
