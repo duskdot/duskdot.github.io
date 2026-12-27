@@ -28,6 +28,9 @@ test('first draw reveals; a newly filled today pops; otherwise as asked', () => 
   assert.equal(gridMotion({ first: true, todayBefore: null, todayAfter: 'fill' }), 'reveal');
   assert.equal(gridMotion({ first: false, todayBefore: 'empty', todayAfter: 'fill', requested: 'wave' }), 'pop');
   assert.equal(gridMotion({ first: false, todayBefore: 'empty', todayAfter: 'logged' }), 'pop');
+  // the very first check-in: today was "before you started"
+  assert.equal(gridMotion({ first: false, todayBefore: 'before', todayAfter: 'fill' }), 'pop');
+  assert.equal(gridMotion({ first: false, todayBefore: 'before', todayAfter: 'before', requested: 'wave' }), 'wave');
   assert.equal(gridMotion({ first: false, todayBefore: 'fill', todayAfter: 'fill' }), 'none');
   assert.equal(gridMotion({ first: false, todayBefore: 'empty', todayAfter: 'empty', requested: 'wave' }), 'wave');
   // looking at another year: no today on the grid
