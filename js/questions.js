@@ -3,7 +3,8 @@
 //
 // Types:
 //   scale  - pick one of `options` (value 1..n, higher is better)
-//   yesno  - true / false; `habit` is the short name used in lenses and streaks
+//   yesno  - true / false; `habit` is the short name used in lenses and streaks,
+//            `did` finishes "when you ..." in the stats patterns
 //   number - free number; `score(value)` maps it to 0..1 for the day score
 //   text   - short note, not scored
 
@@ -33,7 +34,7 @@ export const QUESTIONS = [
       { value: 5, emoji: '5', label: 'charged' },
     ],
   },
-  { id: 'wokeOnTime', text: 'Did you wake up on time?', type: 'yesno', habit: 'Woke on time' },
+  { id: 'wokeOnTime', text: 'Did you wake up on time?', type: 'yesno', habit: 'Woke on time', did: 'woke up on time' },
   {
     id: 'sleepHours',
     text: 'How many hours did you sleep?',
@@ -44,11 +45,11 @@ export const QUESTIONS = [
     placeholder: 'e.g. 7.5',
     score: (h) => (h >= 7 && h <= 9 ? 1 : h >= 6 && h <= 10 ? 0.5 : 0),
   },
-  { id: 'water', text: 'Did you drink enough water?', type: 'yesno', habit: 'Water' },
-  { id: 'exercise', text: 'Did you move or exercise for 30+ minutes?', type: 'yesno', habit: 'Exercise' },
-  { id: 'meals', text: 'Did you eat proper meals?', type: 'yesno', habit: 'Proper meals' },
-  { id: 'screen', text: 'Did you keep screen time in check?', type: 'yesno', habit: 'Screen time' },
-  { id: 'connect', text: 'Did you talk to someone you care about?', type: 'yesno', habit: 'Connected' },
+  { id: 'water', text: 'Did you drink enough water?', type: 'yesno', habit: 'Water', did: 'drank enough water' },
+  { id: 'exercise', text: 'Did you move or exercise for 30+ minutes?', type: 'yesno', habit: 'Exercise', did: 'moved or exercised' },
+  { id: 'meals', text: 'Did you eat proper meals?', type: 'yesno', habit: 'Proper meals', did: 'ate proper meals' },
+  { id: 'screen', text: 'Did you keep screen time in check?', type: 'yesno', habit: 'Screen time', did: 'kept screen time in check' },
+  { id: 'connect', text: 'Did you talk to someone you care about?', type: 'yesno', habit: 'Connected', did: 'talked to someone you care about' },
   { id: 'note', text: 'One line about today', type: 'text', maxLength: 140, placeholder: 'Optional' },
 ];
 
