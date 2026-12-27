@@ -340,26 +340,43 @@ export function createCheckin(dialog) {
       trail = [{ x: e.clientX, t: e.timeStamp }];
       card.setPointerCapture(e.pointerId);
       card.style.transition = 'none';
+      window.addEventListener('blur', end); // e.g. let go over another app
     });
-    card.addEventListener('pointermove', (e) => {
-      if (x0 === null) return;
+    const track = (e) => {
       dx = e.clientX - x0;
       trail.push({ x: e.clientX, t: e.timeStamp });
       while (trail.length > 2 && e.timeStamp - trail[0].t > 100) trail.shift();
-      paint();
-    });
-    card.addEventListener('pointerup', (e) => {
+    };
+    // Every way a drag can end lands here: letting go, the browser cancelling it,
+    // or letting go outside the window (where the page may never hear about it).
+    // The card's look already says what will happen, so honor it.
+    const end = () => {
+      window.removeEventListener('blur', end);
       if (x0 === null) return;
       const first = trail[0];
-      const vx = first && e.timeStamp > first.t ? (e.clientX - first.x) / (e.timeStamp - first.t) : 0;
+      const last = trail[trail.length - 1];
+      const vx = last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
       const result = swipeResult(dx, vx);
       if (result === null) springBack();
       else {
         setPrefs({ swipeSeen: true });
         fling(result);
       }
+    };
+    card.addEventListener('pointermove', (e) => {
+      if (x0 === null) return;
+      if (e.pointerType === 'mouse' && e.buttons === 0) { end(); return; } // missed the release
+      track(e);
+      paint();
     });
-    card.addEventListener('pointercancel', () => { if (x0 !== null) springBack(); });
+    card.addEventListener('pointerup', (e) => {
+      if (x0 === null) return;
+      track(e);
+      end();
+    });
+    card.addEventListener('pointercancel', end);
+    card.addEventListener('lostpointercapture', end);
+    card.addEventListener('contextmenu', (e) => e.preventDefault()); // long-press on touch screens
 
     const btns = el('div', 'ck-yn');
     const no = button('ck-no', '← no', () => fling(false));
