@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano Habits · Lens switcher</title>
+<script>
+  try {
+    if (JSON.parse(localStorage.getItem('nano-habits:prefs') || '{}').theme === 'light') {
+      document.documentElement.dataset.theme = 'light';
+    }
+  } catch {}
+</script>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  /* Prototype only: two ways to pick what the grid's colors mean.
+     A = two labeled rows of chips above the grid ("day" and "habits").
+     B = one compact strip inside the grid card, habits as icons, with the key right under it.
+     Both: legend shows how many days have each color; arrow keys move between chips. */
+
+  /* ---------- chips (shared) ---------- */
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .chip {
+    --c: var(--accent);
+    font-size: 0.8rem; padding: 6px 12px; gap: 8px; color: var(--muted);
+    background: var(--surface); border-color: var(--line);
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .chip:hover { color: var(--ink); }
+  .chip[aria-checked="true"] {
+    color: var(--ink);
+    border-color: color-mix(in srgb, var(--c) 75%, var(--line));
+    background: color-mix(in srgb, var(--c) 15%, var(--surface));
+    box-shadow: 0 0 14px -6px var(--c);
+  }
+  .ramp { display: inline-flex; gap: 1px; }
+  .ramp i { width: 5px; height: 11px; }
+  .ramp i:first-child { border-radius: 3px 0 0 3px; }
+  .ramp i:last-child { border-radius: 0 3px 3px 0; }
+  .ico { display: inline-grid; color: var(--c); }
+  .ico svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* legend with counts */
+  .legend b { color: var(--ink); font-weight: 600; margin-left: 2px; font-variant-numeric: tabular-nums; }
+  .legend i.future { box-shadow: none; display: inline-grid; place-items: center; }
+  .legend i.future::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
+
+  /* ---------- A: two labeled rows ---------- */
+  .lenses-a { display: grid; gap: 8px; }
+  .lenses-a .row { display: flex; gap: 10px; align-items: center; }
+  .lenses-a .row > span { width: 4.2rem; flex: none; font-size: 0.72rem; color: var(--muted); }
+  @media (max-width: 720px) {
+    .lenses-a .row { flex-direction: column; align-items: flex-start; gap: 6px; }
+  }
+
+  /* ---------- B: one strip in the card ---------- */
+  .lenses-b {
+    display: flex; gap: 6px; align-items: center; overflow-x: auto; scrollbar-width: none;
+    padding: 2px 2px 10px; margin: -2px -2px 4px;
+  }
+  .lenses-b::-webkit-scrollbar { display: none; }
+  /* a soft fade at the right edge says "there's more this way" */
+  @media (max-width: 720px) {
+    .lenses-b { mask-image: linear-gradient(90deg, #000 82%, transparent); padding-right: 40px; }
+  }
+  .lenses-b .chip { flex: none; }
+  .lenses-b .sep { width: 1px; height: 20px; background: var(--line); flex: none; margin: 0 4px; }
+  .lenses-b .chip.habit { padding: 6px 9px; }
+  .lenses-b .chip.habit .name { display: none; }
+  .lenses-b .chip.habit[aria-checked="true"] { padding: 6px 12px; }
+  .lenses-b .chip.habit[aria-checked="true"] .name { display: inline; }
+  .legend.key { justify-content: flex-start; margin: 0 0 14px; }
+
+  .variant-a .only-b, .variant-b .only-a { display: none !important; }
+
+  /* ---------- prototype controls ---------- */
+  .proto {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30;
+    display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 16px;
+    border: 1px dashed var(--muted); background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(8px); font-size: 0.75rem; color: var(--muted);
+  }
+  .proto button { font-size: 0.75rem; padding: 4px 10px; }
+  .proto button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--raised); }
+  main { padding-bottom: 6rem; }
+</style>
+</head>
+<body class="variant-a">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <h1>nano habits</h1>
+    </div>
+    <div class="top-actions"><button class="primary" type="button">check in today</button></div>
+  </header>
+
+  <main>
+    <div class="toolbar">
+      <div class="year-nav">
+        <button class="icon" type="button" aria-label="Previous year">‹</button>
+        <span id="year-label">2026</span>
+        <button class="icon" type="button" aria-label="Next year" disabled>›</button>
+      </div>
+    </div>
+
+    <div class="lenses-a only-a">
+      <div class="row"><span>color by</span><div class="chips" id="a-day" role="radiogroup" aria-label="Color the year by"></div></div>
+      <div class="row"><span>habits</span><div class="chips" id="a-habits" role="radiogroup" aria-label="Color the year by a habit"></div></div>
+    </div>
+
+    <section class="grid-wrap">
+      <div class="lenses-b only-b" id="b-strip" role="radiogroup" aria-label="Color the year by"></div>
+      <div class="legend key only-b" id="legend-b"></div>
+      <div id="grid" class="grid" aria-label="Your year"></div>
+      <div class="legend only-a" id="legend-a"></div>
+    </section>
+  </main>
+
+  <div class="proto" role="group" aria-label="Prototype controls">
+    <span>switcher</span>
+    <button type="button" data-variant="a">A · two rows</button>
+    <button type="button" data-variant="b">B · one strip</button>
+  </div>
+
+<script type="module">
+  import { LENSES, lensById } from '../js/lenses.js';
+  import { ribbonSegments } from '../js/ribbons.js';
+  import { gridArea, dayLabel } from '../js/grid-layout.js';
+  import { iconSvg } from '../js/icons.js';
+  import { getAll } from '../js/storage.js';
+  import { MONTH_NAMES, toKey, todayKey, daysInMonth, formatShort } from '../js/dates.js';
+
+  const entries = await getAll();
+  const sideways = matchMedia('(min-width: 721px)');
+  const state = {
+    variant: location.hash === '#b' ? 'b' : 'a',
+    lens: lensById('mood'),
+    year: Number(todayKey().slice(0, 4)),
+  };
+
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+  const lower = (s) => s.toLowerCase();
+
+  /* ---------- chips ---------- */
+
+  function chip(lens, { iconOnly = false } = {}) {
+    const b = el('button', `chip${lens.habitId ? ' habit' : ''}`);
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.dataset.lens = lens.id;
+    b.style.setProperty('--c', lens.dot);
+    if (lens.habitId) {
+      const ico = el('span', 'ico');
+      ico.innerHTML = iconSvg(lens.habitId);
+      b.append(ico, el('span', 'name', lower(lens.label)));
+      if (iconOnly) b.setAttribute('aria-label', lens.label);
+      b.title = lens.label;
+    } else {
+      const ramp = el('span', 'ramp');
+      ramp.setAttribute('aria-hidden', 'true');
+      for (const { color } of lens.legend) {
+        const i = el('i');
+        i.style.background = color;
+        ramp.append(i);
+      }
+      b.append(ramp, el('span', 'name', lower(lens.label)));
+    }
+    b.addEventListener('click', () => pick(lens.id));
+    return b;
+  }
+
+  const overview = LENSES.filter((l) => !l.habitId);
+  const habits = LENSES.filter((l) => l.habitId);
+  document.getElementById('a-day').append(...overview.map((l) => chip(l)));
+  document.getElementById('a-habits').append(...habits.map((l) => chip(l)));
+  const strip = document.getElementById('b-strip');
+  strip.append(...overview.map((l) => chip(l)), el('span', 'sep'), ...habits.map((l) => chip(l, { iconOnly: true })));
+
+  // Arrow keys move between chips in a group (and pick), like radio buttons.
+  document.addEventListener('keydown', (e) => {
+    const current = e.target.closest?.('.chip');
+    if (!current || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    const group = [...current.closest('[role="radiogroup"]').querySelectorAll('.chip')];
+    const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+    const next = group[(group.indexOf(current) + step + group.length) % group.length];
+    e.preventDefault();
+    next.focus();
+    next.click();
+  });
+
+  function pick(id) {
+    state.lens = lensById(id);
+    render();
+  }
+
+  /* ---------- grid + legend ---------- */
+
+  function look(key, today) {
+    if (key > today) return { kind: 'future' };
+    const a = entries[key];
+    if (!a) return { kind: 'empty' };
+    return state.lens.look(a) ?? { kind: 'logged' };
+  }
+
+  function render() {
+    document.body.className = `variant-${state.variant} layout-${state.variant}`;
+    document.querySelectorAll('[data-variant]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.variant === state.variant)));
+    document.querySelectorAll('.chip').forEach((c) => {
+      const on = c.dataset.lens === state.lens.id;
+      c.setAttribute('aria-checked', String(on));
+      // roving tabindex: one tab stop per group
+      c.tabIndex = on ? 0 : -1;
+    });
+    strip.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    document.querySelectorAll('[role="radiogroup"]').forEach((g) => {
+      if (!g.querySelector('.chip[tabindex="0"]')) g.querySelector('.chip').tabIndex = 0;
+    });
+
+    const wide = sideways.matches;
+    const place = (n, m, d, span = 1) => { Object.assign(n.style, gridArea(m, d, span, wide)); return n; };
+    const today = todayKey();
+    const thisMonth = Number(today.slice(5, 7)) - 1;
+    const grid = document.getElementById('grid');
+    grid.classList.toggle('sideways', wide);
+    const frag = document.createDocumentFragment();
+    MONTH_NAMES.forEach((name, i) => {
+      const s = name.slice(0, 3).toLowerCase();
+      frag.append(place(el('div', `month${i === thisMonth ? ' now' : ''}`, wide ? s : s[0]), i, 0));
+    });
+    for (let d = 1; d <= 31; d++) frag.append(place(el('div', 'daynum', dayLabel(d)), -1, d));
+
+    const counts = new Map();
+    const bump = (k) => counts.set(k, (counts.get(k) ?? 0) + 1);
+    for (let m = 0; m < 12; m++) {
+      const keys = [];
+      for (let d = 1; d <= daysInMonth(state.year, m); d++) keys.push(toKey(state.year, m, d));
+      const looks = keys.map((k) => look(k, today));
+      looks.forEach((l) => bump(l.kind === 'fill' ? l.color : l.kind));
+      for (const seg of ribbonSegments(looks)) {
+        const rb = place(el('div', `ribbon ${seg.kind}`), m, seg.start + 1, seg.length);
+        if (seg.color) rb.style.setProperty('--c', seg.color);
+        frag.append(rb);
+      }
+      keys.forEach((key, i) => {
+        const cell = place(el('button', 'cell'), m, i + 1);
+        cell.type = 'button';
+        if (key > today) cell.disabled = true;
+        if (key === today) cell.classList.add('today');
+        cell.title = `${formatShort(key)}${entries[key] ? ` · ${state.lens.describe(entries[key])}` : ''}`;
+        frag.append(cell);
+      });
+    }
+    grid.replaceChildren(frag);
+
+    const item = (color, label, n, cls = '') => {
+      const s = el('span');
+      const i = el('i', cls);
+      if (color) i.style.background = color;
+      s.append(i, label);
+      if (n !== undefined) s.append(el('b', '', String(n)));
+      return s;
+    };
+    const legendItems = () => [
+      ...state.lens.legend.map(({ color, label, ring }) => (ring
+        ? item(null, label, counts.get('ring') ?? 0, 'ring')
+        : item(color, label || '·', counts.get(color) ?? 0))),
+      item('var(--logged)', 'not answered', counts.get('logged') ?? 0),
+      item('var(--empty)', 'no check-in', counts.get('empty') ?? 0),
+      item(null, 'not yet', undefined, 'future'),
+    ];
+    document.getElementById('legend-a').replaceChildren(...legendItems());
+    document.getElementById('legend-b').replaceChildren(...legendItems());
+  }
+
+  document.querySelectorAll('[data-variant]').forEach((b) => b.addEventListener('click', () => {
+    state.variant = b.dataset.variant;
+    history.replaceState(null, '', `#${state.variant}`);
+    render();
+  }));
+  sideways.addEventListener('change', render);
+  render();
+</script>
+</body>
+</html>

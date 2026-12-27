@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LENSES, lensById } from '../js/lenses.js';
+import { LENSES, lensById, countLooks, legendRows } from '../js/lenses.js';
 import { HABITS } from '../js/questions.js';
 
 const fill = (color) => ({ kind: 'fill', color });
@@ -68,4 +68,40 @@ test('each habit lens uses that habit’s own color; no is a ring', () => {
   assert.deepEqual(water.look({ water: false }), { kind: 'ring' });
   assert.equal(water.look({ mood: 3 }), null);
   assert.deepEqual(lensById('habit:exercise').look({ exercise: true }), fill('var(--h-exercise)'));
+});
+
+test('countLooks tallies days by color and by kind', () => {
+  const counts = countLooks([fill('var(--m1)'), fill('var(--m1)'), fill('var(--m5)'), { kind: 'ring' }, { kind: 'empty' }]);
+  assert.equal(counts.get('var(--m1)'), 2);
+  assert.equal(counts.get('var(--m5)'), 1);
+  assert.equal(counts.get('ring'), 1);
+  assert.equal(counts.get('empty'), 1);
+  assert.equal(counts.get('logged'), undefined);
+});
+
+test('legend rows carry day counts that match the grid', () => {
+  const water = lensById('habit:water');
+  const looks = [
+    ...Array(5).fill(fill('var(--h-water)')),
+    ...Array(3).fill({ kind: 'ring' }),
+    ...Array(2).fill({ kind: 'empty' }),
+    ...Array(4).fill({ kind: 'future' }),
+  ];
+  const rows = legendRows(water, countLooks(looks));
+  assert.deepEqual(rows.map((r) => [r.label, r.count]), [
+    ['yes', 5], ['no', 3], ['no check-in', 2], ['not yet', undefined],
+  ]);
+  // every past day is counted exactly once
+  const past = rows.filter((r) => r.count !== undefined).reduce((n, r) => n + r.count, 0);
+  assert.equal(past, 10);
+});
+
+test('"not answered" shows only when some days are', () => {
+  const mood = lensById('mood');
+  const without = legendRows(mood, countLooks([fill('var(--m3)')]));
+  assert.ok(!without.some((r) => r.kind === 'logged'));
+  const withIt = legendRows(mood, countLooks([fill('var(--m3)'), { kind: 'logged' }]));
+  assert.equal(withIt.find((r) => r.kind === 'logged').count, 1);
+  // a mood color nobody used still shows, with 0
+  assert.equal(withIt.find((r) => r.color === 'var(--m1)').count, 0);
 });

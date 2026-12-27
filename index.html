@@ -39,10 +39,17 @@
         <span id="year-label" aria-live="polite"></span>
         <button id="next-year" class="icon" type="button" aria-label="Next year">›</button>
       </div>
-      <label class="lens">
-        <span>color by</span>
-        <select id="lens-select"></select>
-      </label>
+    </section>
+
+    <section class="lenses" aria-label="What the colors show">
+      <div class="lens-row">
+        <span id="lens-day-label">color by</span>
+        <div id="lens-day" class="chips" role="radiogroup" aria-labelledby="lens-day-label"></div>
+      </div>
+      <div class="lens-row">
+        <span id="lens-habit-label">habits</span>
+        <div id="lens-habits" class="chips" role="radiogroup" aria-labelledby="lens-habit-label"></div>
+      </div>
     </section>
 
     <section class="grid-wrap">
@@ -66,5 +73,16 @@
   <dialog id="checkin" class="checkin" aria-label="Daily check-in"></dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="boot-fail" class="boot-fail" role="alert" hidden>
+    <p><b>nano habits didn't finish loading.</b><br>a reload usually fixes it. your days are safe in this browser.</p>
+    <button class="primary" type="button" onclick="location.reload()">reload</button>
+  </div>
+  <script>
+    // If the app never says it's ready (a script failed to load, or crashed while
+    // starting), say so plainly instead of leaving a half-drawn page.
+    addEventListener('load', () => setTimeout(() => {
+      if (document.documentElement.dataset.ready !== 'yes') document.getElementById('boot-fail').hidden = false;
+    }, 1500));
+  </script>
 </body>
 </html>

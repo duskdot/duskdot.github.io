@@ -91,3 +91,31 @@ export const LENSES = [
 ];
 
 export const lensById = (id) => LENSES.find((l) => l.id === id) ?? LENSES[0];
+
+/* ---------- legend ---------- */
+
+/** Day counts per look: keyed by fill color, or by kind ('ring', 'logged', 'empty', 'future'). */
+export function countLooks(looks) {
+  const counts = new Map();
+  for (const look of looks) {
+    const key = look.kind === 'fill' ? look.color : look.kind;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * The legend for a lens: its own colors, then the shared states, each with how
+ * many days it covers. "not answered" only shows up when some days are.
+ * Returns [{ kind: 'fill' | 'ring' | 'logged' | 'empty' | 'future', color?, label, count? }].
+ */
+export function legendRows(lens, counts) {
+  const rows = lens.legend.map(({ color, label, ring }) => (ring
+    ? { kind: 'ring', label, count: counts.get('ring') ?? 0 }
+    : { kind: 'fill', color, label, count: counts.get(color) ?? 0 }));
+  const logged = counts.get('logged') ?? 0;
+  if (logged) rows.push({ kind: 'logged', color: 'var(--logged)', label: 'not answered', count: logged });
+  rows.push({ kind: 'empty', color: 'var(--empty)', label: 'no check-in', count: counts.get('empty') ?? 0 });
+  if (counts.get('future')) rows.push({ kind: 'future', label: 'not yet' });
+  return rows;
+}

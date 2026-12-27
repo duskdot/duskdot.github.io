@@ -166,8 +166,37 @@ main {
 }
 .year-nav { display: flex; align-items: center; gap: 0.5rem; }
 #year-label { font-weight: 700; font-size: 1.15rem; min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; }
-.lens { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); font-size: 0.82rem; }
-.lens select { color: var(--ink); }
+/* ---------- lens chips: what the grid's colors show ---------- */
+
+.lenses { display: grid; gap: 8px; margin-top: -0.4rem; }
+.lens-row { display: flex; gap: 10px; align-items: center; }
+.lens-row > span { width: 4.2rem; flex: none; font-size: 0.72rem; color: var(--muted); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.chip {
+  --c: var(--accent);
+  font-size: 0.8rem;
+  padding: 6px 12px;
+  gap: 8px;
+  color: var(--muted);
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.chip:hover { color: var(--ink); }
+.chip[aria-checked="true"] {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--c) 75%, var(--line));
+  background: color-mix(in srgb, var(--c) 15%, var(--surface));
+  box-shadow: 0 0 14px -6px var(--c);
+}
+/* scale lenses show their five colors; habits show their icon */
+.chip .ramp { display: inline-flex; gap: 1px; }
+.chip .ramp i { width: 5px; height: 11px; box-shadow: var(--fill-edge); }
+.chip .ramp i:first-child { border-radius: 3px 0 0 3px; }
+.chip .ramp i:last-child { border-radius: 0 3px 3px 0; }
+.chip .ico { display: inline-grid; color: var(--c); }
+.chip .ico svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 720px) {
+  .lens-row { flex-direction: column; align-items: flex-start; gap: 6px; }
+}
 
 /* ---------- year grid ---------- */
 
@@ -252,6 +281,7 @@ main {
 .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; box-shadow: var(--fill-edge); }
 .legend i.ring { background: transparent; box-shadow: inset 0 0 0 1.5px var(--no-ring); }
 .legend i.future { box-shadow: none; display: inline-grid; place-items: center; }
+.legend b { color: var(--ink); font-weight: 600; margin-left: 2px; font-variant-numeric: tabular-nums; }
 .legend i.future::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
 
 /* ---------- stats ---------- */
@@ -519,6 +549,19 @@ dialog.checkin::backdrop { background: rgba(6, 7, 14, 0.6); backdrop-filter: blu
   }
   .ck-edit { opacity: 1; }
 }
+
+/* ---------- shown only if the app fails to start ---------- */
+
+.boot-fail {
+  position: fixed; z-index: 40; left: 50%; top: 5rem; transform: translateX(-50%);
+  width: min(420px, calc(100vw - 2rem));
+  display: grid; gap: 0.9rem; justify-items: start;
+  padding: 1.1rem 1.2rem; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--line);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+}
+.boot-fail p { margin: 0; font-size: 0.86rem; line-height: 1.5; color: var(--muted); }
+.boot-fail b { color: var(--ink); }
 
 /* ---------- toast ---------- */
 
