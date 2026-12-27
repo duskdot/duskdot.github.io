@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano Habits · Stepper v2</title>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  body { padding: 22px; }
+  .wrap { display: flex; gap: 36px; flex-wrap: wrap; align-items: flex-start; }
+  .side { max-width: 380px; }
+  .side h1 { margin-bottom: 8px; }
+  .side p, .side li { color: var(--muted); font-family: var(--sans); font-size: 14px; line-height: 1.6; }
+  .side ul { padding-left: 18px; margin: 6px 0 14px; }
+  .side b { color: var(--ink); }
+  .opts { display: grid; gap: 10px; margin: 16px 0; }
+  .opts .lbl { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .seg { display: inline-flex; gap: 4px; }
+  .seg button { font-size: 12px; padding: 5px 11px; }
+  .seg button[aria-pressed="true"] { border-color: var(--ink); background: var(--raised); }
+
+  /* ---------- phone ---------- */
+  .phone {
+    width: 380px; height: 740px; border-radius: 36px; border: 1px solid var(--line);
+    background: var(--bg); overflow: hidden; position: relative;
+    box-shadow: 0 0 0 6px var(--surface), 0 24px 60px rgba(0,0,0,.5);
+    display: flex; flex-direction: column; isolation: isolate;
+  }
+  /* Ambient light: a soft glow that takes the color of your latest answer. */
+  .ambient {
+    position: absolute; width: 420px; height: 320px; left: -20px; top: -170px; z-index: -1;
+    border-radius: 50%; background: var(--amb, transparent); filter: blur(70px); opacity: .55;
+    transition: background-color .8s ease;
+  }
+  .p-top { padding: 22px 22px 0; }
+  .date { font-size: 11px; color: var(--accent); font-weight: 700; letter-spacing: .06em; }
+  /* Today's ribbon: one segment per question, filling in as you answer. */
+  .day-ribbon { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-top: 12px; }
+  .day-ribbon i { height: 6px; border-radius: 999px; background: var(--empty); transition: background .3s, box-shadow .3s; }
+  .day-ribbon i.cur { background: var(--muted); }
+  .day-ribbon i.fill { background: var(--c); box-shadow: var(--glow) var(--c); }
+  .day-ribbon i.ring { background: transparent; box-shadow: inset 0 0 0 1.5px var(--no-ring); }
+
+  .stage { flex: 1; display: flex; flex-direction: column; padding: 0 22px; justify-content: center; gap: 22px; position: relative; }
+  .echo { position: absolute; top: 18px; left: 22px; right: 22px; font-size: 12px; color: var(--muted); opacity: 0; transform: translateY(4px); transition: opacity .4s, transform .4s; }
+  .echo.show { opacity: 1; transform: none; }
+  .echo b { color: var(--c); font-weight: 600; }
+  .num { color: var(--muted); font-size: 12px; }
+  .q { font-size: 22px; font-weight: 700; line-height: 1.3; min-height: 2.6em; }
+  .q .caret { display: inline-block; width: .55ch; background: var(--accent); margin-left: 2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .enter { animation: enter .35s ease both; }
+  @keyframes enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  /* scale answers */
+  .scale { display: grid; gap: 8px; }
+  .opt {
+    font: inherit; color: var(--ink); background: var(--raised); border: 1px solid var(--line);
+    border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer; text-align: left;
+    transition: border-color .15s, box-shadow .15s, transform .15s;
+  }
+  .opt:hover { border-color: var(--muted); }
+  .opt .sw { width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: var(--glow) var(--c); flex: none; }
+  .opt .nm { font-weight: 600; }
+  .opt .hint { margin-left: auto; font-size: 11px; color: var(--muted); }
+  .opt.on { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c), var(--glow) var(--c); transform: scale(1.02); }
+  .battery { display: inline-grid; grid-template-columns: repeat(5, 5px); gap: 2px; padding: 2px; border: 1.5px solid var(--muted); border-radius: 4px; }
+  .battery i { width: 5px; height: 10px; border-radius: 1px; background: var(--line); }
+  .battery i.f { background: var(--c); }
+
+  /* yes / no buttons */
+  .yn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .yn button { padding: 18px 0; font-weight: 700; font-size: 15px; }
+  .yn .yes.on { background: var(--c); border-color: var(--c); color: var(--accent-ink); box-shadow: var(--glow) var(--c); }
+  .yn .no.on { box-shadow: inset 0 0 0 1.5px var(--no-ring); }
+
+  /* swipe card: a small deck of habit cards, one per habit */
+  .deck { position: relative; height: 300px; touch-action: pan-y; user-select: none; }
+  .deck .behind {
+    position: absolute; inset: 0; border-radius: 26px; border: 1px solid var(--line); background: var(--surface);
+    transform-origin: 50% 100%;
+  }
+  .deck .behind.b1 { transform: translateY(12px) scale(.95); opacity: .8; border-color: color-mix(in srgb, var(--muted) 35%, var(--line)); }
+  .deck .behind.b2 { transform: translateY(24px) scale(.9); opacity: .5; }
+  .card {
+    position: absolute; inset: 0; border-radius: 26px; overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--c) 35%, var(--line));
+    background:
+      radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%),
+      var(--raised);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, .35);
+    display: grid; grid-template-rows: auto 1fr auto; padding: 16px 18px;
+    cursor: grab; transition: transform .25s ease;
+  }
+  .card:active { cursor: grabbing; }
+  .card .meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .card .meta b { color: var(--c); font-weight: 600; }
+  .card .mid { display: grid; place-items: center; align-content: center; gap: 12px; text-align: center; }
+  .orb {
+    width: 86px; height: 86px; border-radius: 50%; display: grid; place-items: center; color: var(--c);
+    border: 1.5px solid color-mix(in srgb, var(--c) 70%, transparent);
+    background: radial-gradient(circle, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%);
+    box-shadow: 0 0 26px -6px var(--c);
+    transition: background .2s, color .2s, border-color .2s, box-shadow .2s;
+  }
+  .orb svg { width: 38px; height: 38px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .card .name { font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+  .card .streak { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .card .streak b { color: var(--c); }
+  .card .streak i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); box-shadow: var(--glow) var(--c); }
+  .card .hints { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .card .hints .y { color: var(--c); }
+  /* stamps that fade in while dragging */
+  .stamp {
+    position: absolute; top: 48px; padding: 4px 12px; border-radius: 10px; font-weight: 800; font-size: 15px;
+    letter-spacing: .12em; opacity: 0; pointer-events: none;
+  }
+  .stamp.yes { left: 18px; color: var(--c); border: 2px solid var(--c); transform: rotate(-12deg); }
+  .stamp.no { right: 18px; color: var(--muted); border: 2px solid var(--no-ring); transform: rotate(12deg); }
+  .card.going-yes .orb { background: var(--c); color: var(--bg); border-color: var(--c); box-shadow: 0 0 34px -4px var(--c); }
+  .card.going-no .orb { border-style: dashed; border-color: var(--no-ring); color: var(--muted); background: none; box-shadow: none; }
+  .card.going-no { filter: saturate(.35); }
+  /* teach the gesture once: a gentle nudge on the first habit card */
+  .card.nudge { animation: nudge 1.6s ease .6s 1; }
+  @keyframes nudge { 0%, 100% { transform: none; } 25% { transform: translateX(18px) rotate(1.5deg); } 50% { transform: none; } 70% { transform: translateX(-10px) rotate(-1deg); } }
+  .swipe-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 30px; }
+  .swipe-btns button { padding: 11px 0; font-weight: 700; }
+  .swipe-btns .y { border-color: color-mix(in srgb, var(--c) 60%, var(--line)); color: var(--c); }
+  @media (prefers-reduced-motion: reduce) { .card.nudge { animation: none; } }
+
+  /* sleep slider */
+  .sleep { display: grid; gap: 14px; }
+  .sleep-read { display: flex; align-items: baseline; gap: 10px; }
+  .sleep-read output { font-size: 44px; font-weight: 800; color: var(--c); text-shadow: 0 0 18px color-mix(in srgb, var(--c) 45%, transparent); transition: color .2s; font-variant-numeric: tabular-nums; }
+  .sleep-read span { color: var(--muted); }
+  .sleep-read.untouched output { color: var(--muted); text-shadow: none; }
+  .range-wrap { position: relative; padding: 14px 0 22px; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; margin: 0; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--z1), var(--z2), var(--z3), var(--z4) 70%, var(--z5)); }
+  input[type=range]::-moz-range-track { height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--z1), var(--z2), var(--z3), var(--z4) 70%, var(--z5)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; margin-top: -12px; border-radius: 50%; background: var(--ink); border: 4px solid var(--bg); box-shadow: 0 0 0 2px var(--c), 0 0 16px var(--c); }
+  input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: var(--ink); border: 4px solid var(--bg); box-shadow: 0 0 0 2px var(--c), 0 0 16px var(--c); }
+  .ticks { position: absolute; left: 17px; right: 17px; bottom: 0; height: 14px; font-size: 10px; color: var(--muted); }
+  .ticks span { position: absolute; transform: translateX(-50%); }
+  .presets { display: flex; gap: 6px; }
+  .presets button { font-size: 12px; padding: 5px 10px; }
+
+  .note { font: inherit; color: var(--ink); width: 100%; border: 1px solid var(--line); background: var(--raised); border-radius: 14px; padding: 12px 14px; }
+
+  .foot { display: flex; justify-content: space-between; align-items: center; padding: 16px 22px 26px; }
+  .foot .ghost { color: var(--muted); }
+
+  /* summary */
+  .summary { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0 26px; gap: 16px; }
+  .summary .big { font-size: 24px; font-weight: 800; line-height: 1.25; }
+  .summary .lines { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+  .summary .lines div { display: flex; gap: 8px; align-items: center; }
+  .summary .lines i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+  .summary .lines i.ring { background: transparent; box-shadow: inset 0 0 0 1.5px var(--no-ring); }
+
+  @media (prefers-reduced-motion: reduce) { .enter { animation: none; } .q .caret { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="phone" id="phone"><div class="ambient" id="ambient"></div></div>
+
+  <div class="side">
+    <h1>stepper v2 · more personality</h1>
+    <p>Same one-question-at-a-time flow, with personality from <b>voice, light and motion</b> instead of more emoji:</p>
+    <ul>
+      <li><b>It talks back, briefly.</b> After each answer, a short line answers you at the top of the next screen ("blooming · nice. something's growing.").</li>
+      <li><b>The light follows you.</b> A soft glow at the top of the screen takes the color of your answers, so a sunny day feels warm while you're still answering.</li>
+      <li><b>Questions type themselves out</b> in the monospace font, like a terminal saying hi. Tap to skip; turned off for people who prefer reduced motion.</li>
+      <li><b>Today's ribbon</b> at the top fills in with each answer's color, like your day's pixel being painted.</li>
+      <li><b>Sleep slider:</b> starts at 7h, snaps to half hours, has a big thumb, 3–12h only, and one-tap presets (6h, 7h, 8h, 9h).</li>
+    </ul>
+    <div class="opts">
+      <div><div class="lbl">yes / no answers</div>
+        <div class="seg" id="yn-mode">
+          <button aria-pressed="true" data-v="buttons">buttons</button>
+          <button aria-pressed="false" data-v="swipe">swipe card</button>
+        </div></div>
+      <div><div class="lbl">typing effect</div>
+        <div class="seg" id="type-mode">
+          <button aria-pressed="true" data-v="on">on</button>
+          <button aria-pressed="false" data-v="off">off</button>
+        </div></div>
+      <div><button id="restart">restart check-in</button></div>
+    </div>
+    <p style="font-size:12px">Swipe: drag the card right for yes, left for no (mouse works too). The buttons stay underneath as a fallback.</p>
+  </div>
+</div>
+
+<script type="module">
+  import { QUESTIONS } from '../js/questions.js';
+
+  /* ---------- the voice: short, calm, a little playful ---------- */
+  const SAY = {
+    mood: { 1: 'rough one. thanks for checking in anyway.', 2: 'heavy day. noted, gently.', 3: 'somewhere in between. that counts.', 4: "nice. something's growing.", 5: 'a bright one. keep it.' },
+    energy: { 1: 'running on empty.', 2: 'low battery.', 3: 'steady.', 4: 'good charge.', 5: 'fully charged.' },
+    wokeOnTime: { true: 'early bird.', false: 'slow start. it happens.' },
+    water: { true: 'hydrated.', false: 'a glass tomorrow?' },
+    exercise: { true: 'moved your body.', false: 'rest days are days too.' },
+    meals: { true: 'fed and fueled.', false: 'something kind to eat tomorrow.' },
+    screen: { true: 'your eyes say thanks.', false: 'screens won today.' },
+    connect: { true: 'connection made.', false: 'maybe reach out tomorrow.' },
+  };
+  const sleepWord = (h) => (h < 5 ? 'barely slept' : h < 6 ? 'short night' : h < 7 ? 'almost there' : h <= 9 ? 'solid sleep' : 'long rest');
+  const sleepColor = (h) => `var(--z${h < 5 ? 1 : h < 6 ? 2 : h < 7 ? 3 : h <= 9 ? 4 : 5})`;
+
+  const phone = document.getElementById('phone');
+  const ambient = document.getElementById('ambient');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let ynMode = 'buttons', typing = true;
+  let answers, i, echo;
+
+  const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+  const colorOf = (q, v) => {
+    if (v === undefined) return null;
+    if (q.id === 'mood') return `var(--m${v})`;
+    if (q.id === 'energy') return `var(--e${v})`;
+    if (q.id === 'sleepHours') return sleepColor(v);
+    if (q.type === 'yesno') return v ? `var(--h-${q.id})` : null;
+    return 'var(--accent)';
+  };
+  const setAmbient = (c) => { if (c) ambient.style.background = c; };
+
+  function answer(q, v, { advance = true } = {}) {
+    answers[q.id] = v;
+    const said = SAY[q.id]?.[String(v)];
+    const label = q.type === 'scale' ? q.options.find((o) => o.value === v).label : q.type === 'yesno' ? (v ? 'yes' : 'no') : q.type === 'number' ? `${v}h` : '';
+    echo = { color: colorOf(q, v) ?? 'var(--muted)', text: q.id === 'sleepHours' ? `${v}h · ${sleepWord(v)}.` : said ? `${label} · ${said}` : null };
+    // mood sets the base light; other answers tint it briefly, then mood comes back
+    setAmbient(colorOf(q, v));
+    if (q.id !== 'mood' && answers.mood) setTimeout(() => setAmbient(`var(--m${answers.mood})`), 900);
+    if (advance) setTimeout(() => go(i + 1), 280);
+    else draw();
+  }
+
+  function go(n) { i = Math.max(0, Math.min(QUESTIONS.length, n)); draw(); }
+
+  function typeOut(el, text) {
+    if (!typing || reduced) { el.textContent = text; return; }
+    el.setAttribute('aria-label', text);
+    let k = 0;
+    const caret = h('<span class="caret">&nbsp;</span>');
+    const tick = () => {
+      if (!el.isConnected) return;
+      el.textContent = text.slice(0, k);
+      el.append(caret);
+      if (k++ < text.length) setTimeout(tick, 16);
+      else setTimeout(() => caret.remove(), 600);
+    };
+    el.onclick = () => { k = text.length; };
+    el.textContent = '';
+    // Start on the next tick: the question isn't attached to the page yet.
+    setTimeout(tick, 0);
+  }
+
+  function ribbon() {
+    const r = h('<div class="day-ribbon"></div>');
+    QUESTIONS.forEach((q, k) => {
+      const seg = h('<i></i>');
+      const v = answers[q.id];
+      if (v !== undefined) {
+        const c = colorOf(q, v);
+        if (c) { seg.className = 'fill'; seg.style.setProperty('--c', c); } else seg.className = 'ring';
+      } else if (k === i) seg.className = 'cur';
+      r.append(seg);
+    });
+    return r;
+  }
+
+  /* ---------- answer widgets ---------- */
+  function scaleWidget(q) {
+    const box = h('<div class="scale"></div>');
+    const opts = q.id === 'mood' ? [...q.options].reverse() : [...q.options].reverse();
+    for (const o of opts) {
+      const c = colorOf(q, o.value);
+      const lead = q.id === 'energy'
+        ? `<span class="battery" style="--c:${c}">${[1, 2, 3, 4, 5].map((n) => `<i class="${n <= o.value ? 'f' : ''}"></i>`).join('')}</span>`
+        : '<span class="sw"></span>';
+      const b = h(`<button class="opt" style="--c:${c}">${lead}<span class="nm">${o.label}</span><span class="hint">${o.hint ?? ''}</span></button>`);
+      if (answers[q.id] === o.value) b.classList.add('on');
+      b.onclick = () => { b.classList.add('on'); answer(q, o.value); };
+      box.append(b);
+    }
+    return box;
+  }
+
+  function yesNoButtons(q) {
+    const box = h(`<div class="yn" style="--c:var(--h-${q.id})"><button class="yes">yes</button><button class="no">no</button></div>`);
+    const [y, n] = box.querySelectorAll('button');
+    if (answers[q.id] === true) y.classList.add('on');
+    if (answers[q.id] === false) n.classList.add('on');
+    y.onclick = () => { y.classList.add('on'); answer(q, true); };
+    n.onclick = () => { n.classList.add('on'); answer(q, false); };
+    return box;
+  }
+
+  /* Line icons drawn for each habit (no emoji). */
+  const ICON = {
+    wokeOnTime: '<path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 6v3M5.6 9.6l1.8 1.8M18.4 9.6l-1.8 1.8M2.5 14.5h2.5M19 14.5h2.5"/>',
+    water: '<path d="M12 3c3.6 4.3 6 7.5 6 10.6a6 6 0 0 1-12 0C6 10.5 8.4 7.3 12 3z"/><path d="M9.3 14.2a2.8 2.8 0 0 0 2.7 2.8"/>',
+    exercise: '<path d="M2.5 12h4l2.2-5.5 4.3 11 2.3-5.5h6.2"/>',
+    meals: '<path d="M5 19.5C4.6 11 9.5 5.6 19.5 4.5 20 13.6 14.8 19 6.2 19.4"/><path d="M5 19.5 13 11.5"/>',
+    screen: '<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M14.2 9.8a2.7 2.7 0 1 1-3-3.3 2.1 2.1 0 0 0 3 3.3z"/><path d="M10.5 18.5h3"/>',
+    connect: '<path d="M4 5.5h9.5a2 2 0 0 1 2 2V12a2 2 0 0 1-2 2H9l-3.2 2.8V14H4a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2z"/><path d="M15.5 9H20a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-1.3v2.6L15.8 17H12"/>',
+  };
+  // Sample streaks for the prototype; the real app reads them from your history.
+  const STREAK = { wokeOnTime: 1, water: 5, exercise: 0, meals: 4, screen: 0, connect: 1 };
+  const streakLine = (id) => {
+    const d = STREAK[id];
+    return d === 0 ? '<span class="streak">start a new streak</span>'
+      : `<span class="streak"><i></i><b>${d}-day</b> streak${d >= 3 ? ' · keep it going' : ''}</span>`;
+  };
+  const HABITS = QUESTIONS.filter((x) => x.type === 'yesno');
+
+  function swipeCard(q) {
+    const n = HABITS.indexOf(q);
+    const left = HABITS.length - n - 1; // cards still waiting behind this one
+    const wrap = h(`<div style="--c:var(--h-${q.id})">
+      <div class="deck">
+        ${left >= 2 ? '<div class="behind b2"></div>' : ''}${left >= 1 ? '<div class="behind b1"></div>' : ''}
+        <div class="card ${n === 0 ? 'nudge' : ''}" role="group" aria-label="${q.habit}: swipe right for yes, left for no">
+          <div class="meta"><span>habit <b>${n + 1}</b> / ${HABITS.length}</span><span>swipe</span></div>
+          <div class="mid">
+            <div class="orb"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[q.id]}</svg></div>
+            <div class="name">${q.habit.toLowerCase()}</div>
+            ${streakLine(q.id)}
+          </div>
+          <div class="hints"><span>← no</span><span class="y">yes →</span></div>
+          <div class="stamp yes">YES</div><div class="stamp no">NO</div>
+        </div>
+      </div>
+      <div class="swipe-btns"><button>← no</button><button class="y">yes →</button></div></div>`);
+    const card = wrap.querySelector('.card');
+    const [stampYes, stampNo] = wrap.querySelectorAll('.stamp');
+    const meta = wrap.querySelector('.meta');
+    let x0 = null, dx = 0;
+    const paint = () => {
+      const t = Math.max(-1, Math.min(1, dx / 110));
+      card.style.transform = `translateX(${dx}px) rotate(${dx / 20}deg)`;
+      stampYes.style.opacity = String(Math.max(0, t));
+      stampNo.style.opacity = String(Math.max(0, -t));
+      meta.style.opacity = String(1 - Math.min(1, Math.abs(t) * 1.5));
+      card.classList.toggle('going-yes', t > 0.35);
+      card.classList.toggle('going-no', t < -0.35);
+    };
+    const fling = (yes) => {
+      card.classList.remove('nudge');
+      card.style.transition = 'transform .32s ease, opacity .32s';
+      dx = yes ? 420 : -420; paint(); card.style.opacity = '0';
+      answer(q, yes);
+    };
+    card.addEventListener('pointerdown', (e) => {
+      card.classList.remove('nudge');
+      x0 = e.clientX; card.setPointerCapture(e.pointerId); card.style.transition = 'none';
+    });
+    card.addEventListener('pointermove', (e) => { if (x0 === null) return; dx = e.clientX - x0; paint(); });
+    const release = () => {
+      if (x0 === null) return; x0 = null;
+      if (Math.abs(dx) > 90) fling(dx > 0);
+      else { card.style.transition = 'transform .3s cubic-bezier(.3,1.6,.5,1)'; dx = 0; paint(); }
+    };
+    card.addEventListener('pointerup', release);
+    card.addEventListener('pointercancel', release);
+    const [no, yes] = wrap.querySelectorAll('.swipe-btns button');
+    no.onclick = () => fling(false);
+    yes.onclick = () => fling(true);
+    return wrap;
+  }
+
+  function sleepWidget(q) {
+    const touched = answers.sleepHours !== undefined;
+    const start = answers.sleepHours ?? 7;
+    const box = h(`<div class="sleep">
+      <div class="sleep-read ${touched ? '' : 'untouched'}"><output>${start}h</output><span>${touched ? sleepWord(start) : 'drag, or keep 7h'}</span></div>
+      <div class="range-wrap"><input type="range" min="3" max="12" step="0.5" value="${start}" aria-label="Hours of sleep">
+        <div class="ticks">${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => `<span style="left:${((n - 3) / 9) * 100}%">${n}</span>`).join('')}</div></div>
+      <div class="presets"><button data-h="6">6h</button><button data-h="7">7h</button><button data-h="8">8h</button><button data-h="9">9h</button></div>
+    </div>`);
+    const range = box.querySelector('input');
+    const read = box.querySelector('.sleep-read');
+    const show = (v) => {
+      box.style.setProperty('--c', sleepColor(v));
+      read.classList.remove('untouched');
+      read.querySelector('output').textContent = `${v}h`;
+      read.querySelector('span').textContent = sleepWord(v);
+      answers.sleepHours = v;
+      setAmbient(sleepColor(v));
+    };
+    box.style.setProperty('--c', sleepColor(start));
+    range.oninput = () => show(Number(range.value));
+    box.querySelectorAll('.presets button').forEach((b) => { b.onclick = () => { range.value = b.dataset.h; show(Number(b.dataset.h)); }; });
+    return box;
+  }
+
+  /* ---------- screens ---------- */
+  function draw() {
+    phone.querySelectorAll(':scope > :not(.ambient)').forEach((n) => n.remove());
+    const top = h(`<div class="p-top"><div class="date">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).toLowerCase()}</div></div>`);
+    top.append(ribbon());
+    phone.append(top);
+
+    if (i >= QUESTIONS.length) return summary();
+
+    const q = QUESTIONS[i];
+    const stage = h('<div class="stage"></div>');
+    const ech = h('<div class="echo"></div>');
+    if (echo?.text) {
+      ech.style.setProperty('--c', echo.color);
+      ech.innerHTML = '↳ ';
+      const b = document.createElement('b');
+      b.textContent = echo.text.split(' · ')[0];
+      ech.append(b, ` · ${echo.text.split(' · ').slice(1).join(' · ')}`);
+      requestAnimationFrame(() => ech.classList.add('show'));
+    }
+    const head = h(`<div class="enter"><div class="num">${String(i + 1).padStart(2, '0')} / ${QUESTIONS.length}</div><div class="q"></div></div>`);
+    typeOut(head.querySelector('.q'), q.text.toLowerCase());
+    let widget;
+    if (q.type === 'scale') widget = scaleWidget(q);
+    else if (q.type === 'yesno') widget = ynMode === 'swipe' ? swipeCard(q) : yesNoButtons(q);
+    else if (q.type === 'number') widget = sleepWidget(q);
+    else {
+      widget = h('<input class="note" maxlength="140" placeholder="one line about today…">');
+      widget.value = answers.note ?? '';
+      widget.oninput = () => { if (widget.value.trim()) answers.note = widget.value.trim(); else delete answers.note; };
+    }
+    widget.classList.add('enter');
+    stage.append(ech, head, widget);
+    phone.append(stage);
+
+    const needsNext = q.type === 'number' || q.type === 'text';
+    const foot = h(`<div class="foot"><button class="ghost">${i ? '← back' : ''}</button><button class="${needsNext ? 'primary' : 'ghost'}">${needsNext ? (q.type === 'text' ? 'finish →' : 'next →') : 'skip →'}</button></div>`);
+    const [back, fwd] = foot.querySelectorAll('button');
+    back.onclick = () => { echo = null; if (i) go(i - 1); };
+    fwd.onclick = () => {
+      if (q.type === 'number') {
+        if (answers.sleepHours === undefined) answers.sleepHours = 7; // "keep 7h"
+        echo = { color: sleepColor(answers.sleepHours), text: `${answers.sleepHours}h · ${sleepWord(answers.sleepHours)}.` };
+      } else echo = null;
+      go(i + 1);
+    };
+    phone.append(foot);
+  }
+
+  function summary() {
+    const mood = QUESTIONS[0].options.find((o) => o.value === answers.mood);
+    const s = h(`<div class="summary enter">
+      <div class="num">today, in short</div>
+      <div class="big">${mood ? `a <span style="color:var(--m${mood.value})">${mood.label}</span> day.` : 'day noted.'}</div>
+      <div class="lines"></div></div>`);
+    const lines = s.querySelector('.lines');
+    for (const q of QUESTIONS) {
+      const v = answers[q.id];
+      if (v === undefined || q.type === 'text') continue;
+      const c = colorOf(q, v);
+      const txt = q.type === 'yesno' ? `${q.habit.toLowerCase()} · ${v ? 'yes' : 'no'}` : q.type === 'number' ? `sleep · ${v}h` : `${q.id} · ${q.options.find((o) => o.value === v).label}`;
+      const row = h(`<div><i class="${c ? '' : 'ring'}" style="--c:${c}"></i><span></span></div>`);
+      row.querySelector('span').textContent = txt;
+      lines.append(row);
+    }
+    if (answers.note) { const n = h('<div style="color:var(--ink)"></div>'); n.textContent = `“${answers.note}”`; lines.append(n); }
+    phone.append(s);
+    const foot = h('<div class="foot"><button class="ghost">← back</button><button class="primary">save today →</button></div>');
+    foot.querySelectorAll('button')[0].onclick = () => { echo = null; go(QUESTIONS.length - 1); };
+    foot.querySelectorAll('button')[1].onclick = (e) => { e.target.textContent = 'saved ✓'; e.target.disabled = true; };
+    phone.append(foot);
+  }
+
+  function restart() { answers = {}; i = 0; echo = null; ambient.style.background = 'transparent'; draw(); }
+
+  function seg(id, fn) {
+    const box = document.getElementById(id);
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      box.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      fn(b.dataset.v);
+    });
+  }
+  seg('yn-mode', (v) => { ynMode = v; draw(); });
+  seg('type-mode', (v) => { typing = v === 'on'; draw(); });
+  document.getElementById('restart').onclick = restart;
+  restart();
+</script>
+</body>
+</html>
