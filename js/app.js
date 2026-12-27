@@ -1194,6 +1194,23 @@ function setupHabitLinks() {
   });
 }
 
+// The name in the header: back to the top. The header blurs what's under it once you scroll.
+function setupHeader() {
+  const brand = $('.brand');
+  brand.addEventListener('click', (e) => {
+    e.preventDefault();
+    scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+    if (!reducedMotion.matches) {
+      brand.classList.remove('play');
+      void brand.offsetWidth; // restart the animation
+      brand.classList.add('play');
+    }
+  });
+  const mark = () => document.documentElement.classList.toggle('scrolled', scrollY > 4);
+  addEventListener('scroll', mark, { passive: true });
+  mark();
+}
+
 function setupThemeToggle() {
   const btn = $('#theme-btn');
   const show = () => {
@@ -1216,6 +1233,7 @@ async function init() {
   checkin = createCheckin($('#checkin'), { onClosed: (date) => setTimeout(() => restoreFocus(date)) });
   setupLensChips();
   setupThemeToggle();
+  setupHeader();
   setupHabitLinks();
   dayView = createDayView($('#day'), {
     getEntries: () => state.entries,
