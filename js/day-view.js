@@ -60,6 +60,7 @@ export function createDayView(box, { getEntries, isWide, onSelect, onAction }) {
 
     const big = el('h2', 'dv-big');
     big.id = 'dv-big';
+    big.tabIndex = -1; // focus lands here on open, so the day is read out
     const parts = [el('div', 'dv-grab'), top, big];
 
     if (!a) {
@@ -84,7 +85,15 @@ export function createDayView(box, { getEntries, isWide, onSelect, onAction }) {
       button('primary', words.action, () => { const k = current; close({ refocus: false }); onAction(k); }),
     );
     parts.push(actions);
+
+    // Redrawing replaces the buttons: keep focus on the same one (or the heading).
+    const focused = box.contains(document.activeElement) ? document.activeElement : null;
+    const sameLabel = focused?.getAttribute('aria-label');
     box.replaceChildren(...parts);
+    if (focused) {
+      const again = (sameLabel && box.querySelector(`button[aria-label="${sameLabel}"]:not(:disabled)`)) || big;
+      again.focus({ preventScroll: true });
+    }
   }
 
   function facts(a) {
@@ -151,14 +160,16 @@ export function createDayView(box, { getEntries, isWide, onSelect, onAction }) {
       box.style.left = `${left}px`;
     } else {
       const sheetTop = innerHeight - box.offsetHeight; // where it ends up, not mid-slide
-      if (cell.bottom > sheetTop - 12) scrollBy({ top: cell.bottom - sheetTop + 40, behavior: 'smooth' });
-      else if (cell.top < 70) scrollBy({ top: cell.top - 90, behavior: 'smooth' });
+      const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      if (cell.bottom > sheetTop - 12) scrollBy({ top: cell.bottom - sheetTop + 40, behavior });
+      else if (cell.top < 70) scrollBy({ top: cell.top - 90, behavior });
     }
   }
 
   /* ---------- opening, walking, closing ---------- */
 
-  function open(key) {
+  // focus: move focus into the day (its heading). Off when walking the grid by keyboard.
+  function open(key, { focus = true } = {}) {
     const wasOpen = Boolean(current);
     current = key;
     draw(key);
@@ -167,6 +178,7 @@ export function createDayView(box, { getEntries, isWide, onSelect, onAction }) {
     document.body.classList.add('dv-open');
     onSelect(key);
     place();
+    if (focus && !box.contains(document.activeElement)) box.querySelector('#dv-big')?.focus({ preventScroll: true });
   }
 
   function step(dir) {

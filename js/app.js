@@ -8,7 +8,7 @@ import { saveWords, dayDots, missedDay, monthEcho } from './feedback.js';
 import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
 import { createDayView } from './day-view.js';
-import { gridArea, dayLabel } from './grid-layout.js';
+import { gridArea, dayLabel, gridStep } from './grid-layout.js';
 import { iconSvg, uiIcon } from './icons.js';
 import { waveDelay, gridMotion, countUp } from './motion.js';
 import {
@@ -70,7 +70,7 @@ function dayLook(key, today, entries = state.entries, first = firstEntryKey(entr
 
 // Motion: the year arrives as a wave on first draw, ripples when the lens or
 // year changes, and today's dot pops when it gets its first answers.
-const gridState = { drawn: false, todayKind: null, timer: 0 };
+const gridState = { drawn: false, todayKind: null, timer: 0, focusKey: null };
 // [spread, duration]; the pop waits for the check-in dialog to fade first (see .ribbon.pop)
 const MOTION_MS = { reveal: [520, 380], wave: [160, 240], pop: [250, 600] };
 
@@ -129,6 +129,11 @@ function renderGrid(requested = 'none', fx = {}) {
     frag.append(place(el('div', 'daynum', dayLabel(day)), -1, day));
   }
 
+  // One tab stop for the whole grid (arrow keys move within it): the day you
+  // were last on, else the open day, else today, else the year's last day.
+  const inYear = (k) => k && k.startsWith(`${year}-`) && k <= today;
+  const home = [gridState.focusKey, dayView?.current, today, `${year}-12-31`].find(inYear);
+
   const allLooks = [];
   for (let month = 0; month < 12; month++) {
     const keys = [];
@@ -158,7 +163,13 @@ function renderGrid(requested = 'none', fx = {}) {
       let label = formatShort(key);
       if (key > today || example) cell.disabled = true;
       else label += answers ? ` · ${lens.describe(answers)}` : ' · no check-in';
-      if (key === today && !example) cell.classList.add('today');
+      cell.tabIndex = key === home ? 0 : -1;
+      if (key === today && !example) {
+        cell.classList.add('today');
+        cell.setAttribute('aria-current', 'date');
+      }
+      cell.setAttribute('aria-controls', 'day');
+      cell.setAttribute('aria-expanded', 'false'); // true while its day view is open (markSelected)
       if (key === popKey && motion === 'pop') {
         cell.classList.add('burst');
         if (fx.ring) {
@@ -201,7 +212,8 @@ function renderGrid(requested = 'none', fx = {}) {
   tag.append(el('i'), 'example year · made up');
   $('#ex-slot').replaceChildren(...(example ? [tag] : []));
 
-  $('#year-label').textContent = year;
+  // a live region: only touch it when the year really changes, or it's read out on every redraw
+  if ($('#year-label').textContent !== String(year)) $('#year-label').textContent = year;
   $('#next-year').disabled = year >= new Date().getFullYear();
   $('#prev-year').disabled = year <= 2000;
 }
@@ -466,6 +478,7 @@ function renderFirstVisit() {
   hello.hidden = !words;
   if (words) {
     const h = el('h2');
+    h.id = 'hello-h';
     if (words.accent) {
       const [before, after] = words.headline.split(words.accent);
       h.append(before, el('em', '', words.accent), after);
@@ -543,14 +556,13 @@ async function echoMonth({ year, month }) {
     render('wave');
     await wait(reducedMotion.matches ? 0 : 450);
   }
-  if (reducedMotion.matches) return;
   const grid = $('#grid');
   // its first day: on phones months are columns, so this keeps the line above in view too
   const start = grid.querySelector(`.cell[data-date="${toKey(year, month, 1)}"]`);
   const box = start?.getBoundingClientRect();
   if (box && (box.top < 60 || box.bottom > innerHeight - 20)) {
-    start.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    await wait(450);
+    start.scrollIntoView({ block: 'center', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+    await wait(reducedMotion.matches ? 0 : 450);
   }
   grid.querySelectorAll('.ribbon.echo').forEach((r) => r.classList.remove('echo'));
   grid.classList.remove('settling');
@@ -663,8 +675,40 @@ async function reload() {
 let dayView;
 
 function markSelected(key) {
-  document.querySelectorAll('.cell.selected').forEach((c) => c.classList.remove('selected'));
-  if (key) document.querySelector(`.cell[data-date="${key}"]`)?.classList.add('selected');
+  document.querySelectorAll('.cell.selected').forEach((c) => {
+    c.classList.remove('selected');
+    c.setAttribute('aria-expanded', 'false');
+  });
+  if (!key) return;
+  const cell = document.querySelector(`.cell[data-date="${key}"]`);
+  cell?.classList.add('selected');
+  cell?.setAttribute('aria-expanded', 'true');
+  if (cell && !cell.disabled) makeTabStop(cell);
+}
+
+/* The grid is one tab stop; this moves it (and focus, if asked) to a day. */
+function makeTabStop(cell) {
+  document.querySelectorAll('#grid .cell[tabindex="0"]').forEach((c) => { c.tabIndex = -1; });
+  cell.tabIndex = 0;
+  gridState.focusKey = cell.dataset.date;
+}
+function focusDay(key) {
+  const cell = document.querySelector(`#grid .cell[data-date="${key}"]`);
+  if (!cell || cell.disabled) return false;
+  makeTabStop(cell);
+  cell.focus();
+  return true;
+}
+
+// Arrow keys, Home/End and Page Up/Down move between days; if a day is open,
+// it follows along.
+function gridKeys(e) {
+  const cell = e.target.closest('.cell[data-date]');
+  if (!cell || e.metaKey || e.ctrlKey || e.altKey) return;
+  const next = gridStep(cell.dataset.date, e.key, sidewaysQuery.matches, todayKey());
+  if (!next && !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) return;
+  e.preventDefault(); // also keeps the page from scrolling, and the day view's own arrows out of it
+  if (next && focusDay(next) && dayView.current) dayView.open(next, { focus: false });
 }
 
 /* ---------------- check-in ---------------- */
@@ -694,8 +738,7 @@ function openCheckin(date) {
       try {
         await store.saveEntry(date, answers);
       } catch (err) {
-        toast(err.message);
-        return false;
+        return err.message; // shown inside the check-in, which is still open
       }
       state.entries = await store.getAll();
       const words = saveWords({
@@ -714,14 +757,17 @@ function openCheckin(date) {
       try {
         await store.deleteEntry(date);
       } catch (err) {
-        toast(err.message);
-        return false;
+        return err.message;
       }
       state.entries = await store.getAll();
       render('none', { cleared: date });
-      toast(`cleared ${shortDate(date)}.`, {
+      // Undo gets focus, so it's one key away; when the toast goes, focus goes to the day.
+      focusAfterCheckin = toast(`cleared ${shortDate(date)}.`, {
         undo: () => undoClear(date, kept),
-        onEnd: () => document.querySelector(`.cell[data-date="${date}"]`)?.classList.remove('cleared'),
+        onEnd: (hadFocus) => {
+          document.querySelector(`.cell[data-date="${date}"]`)?.classList.remove('cleared');
+          if (hadFocus) focusDay(date);
+        },
       });
       return true;
     },
@@ -737,7 +783,23 @@ async function undoClear(date, answers) {
   }
   state.entries = await store.getAll();
   render('none', { pop: date });
+  focusDay(date);
   toast(`${shortDate(date)} is back.`, { dots: dayDots(answers) });
+}
+
+// After the check-in closes, focus goes back to where you were, if that's
+// still on the page; otherwise to the day you checked in, or the main button.
+let focusAfterCheckin = null;
+function restoreFocus(date) {
+  const wanted = focusAfterCheckin;
+  focusAfterCheckin = null;
+  if (wanted?.isConnected) {
+    wanted.focus({ preventScroll: true });
+    return;
+  }
+  const now = document.activeElement;
+  if (now && now !== document.body && now.isConnected && now.getClientRects().length) return;
+  if (!focusDay(date)) $('#checkin-btn').focus({ preventScroll: true });
 }
 
 /* ---------------- backup ---------------- */
@@ -790,6 +852,7 @@ function toast(message, { dots, undo, onEnd } = {}) {
   toastState.onEnd?.();
   toastState.onEnd = onEnd ?? null;
   t.classList.remove('show', 'has-action');
+  t.inert = false;
 
   const parts = [];
   if (dots?.length) {
@@ -810,14 +873,18 @@ function toast(message, { dots, undo, onEnd } = {}) {
     t.classList.remove('show', 'has-action');
     toastState.listeners?.abort();
     toastState.listeners = null;
-    if (t.contains(document.activeElement)) document.activeElement.blur();
+    const hadFocus = t.contains(document.activeElement);
+    if (hadFocus) document.activeElement.blur();
+    t.inert = true; // a hidden toast's undo can't be reached or pressed
     const end = toastState.onEnd;
     toastState.onEnd = null;
-    end?.();
+    end?.(hadFocus);
   };
   let left = undo ? 8000 : 2600;
+  let undoButton = null;
   if (undo) {
     const b = el('button', 't-undo', 'undo');
+    undoButton = b;
     b.type = 'button';
     b.addEventListener('click', () => { hide(); undo(); });
     const time = el('i', 't-time');
@@ -855,6 +922,7 @@ function toast(message, { dots, undo, onEnd } = {}) {
     t.addEventListener('focusout', () => setTimeout(resume), { signal });
     toastState.listeners = listeners;
   }
+  return undoButton;
 }
 
 /* ---------------- wiring ---------------- */
@@ -957,7 +1025,7 @@ function setupThemeToggle() {
 }
 
 async function init() {
-  checkin = createCheckin($('#checkin'));
+  checkin = createCheckin($('#checkin'), { onClosed: (date) => setTimeout(() => restoreFocus(date)) });
   setupLensChips();
   setupThemeToggle();
   setupHabitLinks();
@@ -974,7 +1042,12 @@ async function init() {
     const cell = e.target.closest('.cell[data-date]');
     if (!cell || cell.disabled) return;
     if (dayView.current === cell.dataset.date) dayView.close();
-    else dayView.open(cell.dataset.date);
+    else dayView.open(cell.dataset.date); // focus moves into it; Esc brings it back here
+  });
+  $('#grid').addEventListener('keydown', gridKeys);
+  $('#grid').addEventListener('focusin', (e) => {
+    const cell = e.target.closest('.cell[data-date]');
+    if (cell) makeTabStop(cell);
   });
   $('#checkin-btn').addEventListener('click', checkInToday);
   const changeYear = (step) => {
