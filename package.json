@@ -4,7 +4,7 @@
   "description": "A tiny daily check-in that paints your year one pixel at a time.",
   "type": "module",
   "scripts": {
-    "test": "TZ=America/New_York node --test tests/",
+    "test": "TZ=America/New_York node --test tests/*.test.js",
     "build": "node scripts/build-pages.mjs",
     "serve": "python3 -m http.server 8123 --bind 127.0.0.1"
   },
