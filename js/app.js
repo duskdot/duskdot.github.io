@@ -515,13 +515,14 @@ function showExample(on) {
   swapping = swapping.then(async () => {
     if (state.example === on) return;
     if (on) dayView?.close();
+    // Quick on purpose (~0.7s end to end): a fast drain, then the lighter wave, not the full load reveal.
     if (!reducedMotion.matches) {
       $('#grid').classList.add('drain');
-      await wait(on ? 260 : 420);
+      await wait(on ? 160 : 260);
     }
     state.example = on;
     if (on) state.year = new Date().getFullYear();
-    renderGrid(reducedMotion.matches ? 'none' : 'reveal');
+    renderGrid(reducedMotion.matches ? 'none' : 'wave');
     document.querySelectorAll('.peek').forEach((p) => p.setAttribute('aria-pressed', String(on)));
   });
   return swapping;
@@ -533,7 +534,7 @@ function startIntro() {
   store.setPrefs({ introSeen: true });
   state.intro = true;
   state.example = true;
-  intro.timer = setTimeout(() => endIntro(), 3800);
+  intro.timer = setTimeout(() => endIntro(), 3200);
 }
 function endIntro({ animate = true } = {}) {
   clearTimeout(intro.timer);

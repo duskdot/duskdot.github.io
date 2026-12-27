@@ -357,7 +357,7 @@ main {
 
 /* The example year: muted, and its dots drain away when you go back to yours. */
 .grid.example { filter: saturate(0.6); }
-.grid.drain .ribbon { animation: dot-out 0.32s var(--ease-standard) forwards; animation-delay: var(--d, 0ms); }
+.grid.drain .ribbon { animation: dot-out 0.2s var(--ease-standard) forwards; animation-delay: calc(var(--d, 0ms) * 0.3); }
 @keyframes dot-out { to { opacity: 0; transform: scale(0.5); } }
 .ex-tag {
   display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px;
