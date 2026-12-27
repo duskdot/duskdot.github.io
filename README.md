@@ -37,14 +37,16 @@ npm test
 
 ## Deploy on GitHub Pages
 
-Not turned on yet. When it is:
+`.github/workflows/pages.yml` runs on every push to `main`: tests, then
+`npm run build`, then a deploy to `https://sandeshjit.github.io/nano-habit/`.
+Pull requests get the tests and the build, not the deploy.
 
-1. In [SandeshJIT/nano-habit](https://github.com/SandeshJIT/nano-habit), go to **Settings → Pages**, set **Source** to *Deploy from a branch*, and choose `main` / `(root)`.
-2. The site will be live at `https://sandeshjit.github.io/nano-habit/`.
+`npm run build` writes `_site/` with only what the app needs (no `design/`, `tests/`
+or prototype fonts), and adds `?v=<hash of the files>` to every script, stylesheet and
+font URL. Pages caches for about 10 minutes, so without it a visit right after a deploy
+could mix old and new scripts.
 
-Before turning it on: Pages caches files for about 10 minutes, so right after a deploy a
-browser can mix old and new scripts and the app won't start (it shows a reload note).
-Version the script URLs first.
+One-time setup: **Settings → Pages → Source: GitHub Actions**.
 
 ## Project layout
 
@@ -58,6 +60,7 @@ Version the script URLs first.
 | `js/stats.js` | Streaks |
 | `js/dates.js` | Local-date helpers |
 | `js/app.js` | Rendering and wiring |
+| `scripts/build-pages.mjs` | Builds `_site/` for GitHub Pages |
 
 Answers are stored by question `id`, so keep ids stable once people have data;
 question text and order can change freely.
