@@ -3,9 +3,19 @@
    Dark-first, monospace, playful but calm. See design/direction-2.html.
    ========================================================================== */
 
+/* Recursive (OFL-1.1, fonts/LICENSE-recursive.txt), self-hosted so nothing loads from elsewhere.
+   Set to monospace and half "casual": rounder letters that still line up. */
+@font-face {
+  font-family: "Recursive";
+  src: url(../fonts/recursive-latin-full-normal.woff2) format("woff2");
+  font-weight: 300 1000;
+  font-style: oblique 0deg 15deg;
+  font-display: swap;
+}
+
 :root {
-  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "Recursive", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: "Recursive", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   --bg: #0e0f1a;
   --surface: #161828;
@@ -48,6 +58,7 @@
 
   color-scheme: dark;
   font-family: var(--mono);
+  font-variation-settings: "MONO" 1, "CASL" 0.5;
   font-size: 14px;
   color: var(--ink);
   background: var(--bg);
@@ -360,7 +371,7 @@ main {
 /* ---------- data section ---------- */
 
 .data { border-top: 1px solid var(--line); padding-top: 1.25rem; }
-.data p { color: var(--muted); font-size: 0.82rem; margin: 0.4rem 0 0.8rem; font-family: var(--sans); }
+.data p { color: var(--muted); font-size: 0.82rem; margin: 0.4rem 0 0.8rem; font-family: var(--sans); font-variation-settings: "MONO" 0, "CASL" 0.5; }
 .row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 
 /* ---------- check-in: one question at a time (see design/stepper-v2.html) ---------- */
