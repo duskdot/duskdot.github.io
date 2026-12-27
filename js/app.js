@@ -9,7 +9,7 @@ import {
   copyName, pageCopy, toCsv, readCopy, compareCopy, sinceCopy, copyStatus, nudgeDue, nudgeWords,
 } from './backup.js';
 import {
-  TIMES, niceTime, shouldOffer, installWay, iosSteps, isAndroid, reminderIcs, googleCalendarUrl,
+  TIMES, niceTime, offerAt, offerHeadline, shouldAskMove, isIos, installWay, iosSteps, isAndroid, reminderIcs, googleCalendarUrl,
 } from './coming-back.js';
 import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
@@ -776,9 +776,12 @@ function openCheckin(date) {
       // Android only: one short tick. Chrome refuses (and logs) without a tap first.
       if (!reducedMotion.matches && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(12);
       // The very first check-in: after the new dot arrives, ask once about coming back.
-      if (shouldOffer({ beforeCount: Object.keys(before).length, afterCount: checkinCount(), offered: store.getPrefs().keepOffered })) {
-        store.setPrefs({ keepOffered: true });
-        setTimeout(() => openKeep({ first: true }), 700);
+      // On the 1st, 3rd and 10th check-in: after the new dot arrives, the sheet about coming back.
+      const covered = keepMoment(Object.keys(before).length);
+      if (covered) {
+        store.setPrefs({ keepShown: covered });
+        const count = checkinCount();
+        setTimeout(() => openKeep({ count }), 700);
       } else toast(words.text, { dots: words.dots });
       return true;
     },
@@ -921,13 +924,27 @@ function renderKeepRow() {
   row.replaceChildren(...items);
 }
 
-// A small sheet: once after the first check-in, or from the data section.
-const keep = { first: false, show: null, time: '20:00', done: null, back: null, timer: 0 };
+// Is this new day one of the moments for the sheet (see offerAt)? Nothing to offer
+// once it's on the home screen (or can't be) and a reminder is set.
+function keepMoment(beforeCount) {
+  const prefs = store.getPrefs();
+  const way = homeWay();
+  return offerAt({
+    beforeCount,
+    afterCount: checkinCount(),
+    shown: prefs.keepShown ?? (prefs.keepOffered ? [1] : []),
+    nothingToOffer: (way === 'installed' || way === null) && Boolean(prefs.reminderAt),
+  });
+}
 
-function openKeep({ first = false, show = null } = {}) {
+// A small sheet: after the 1st, 3rd and 10th check-in, from the data section, and
+// (on iPhone) the first time the home screen app opens empty.
+const keep = { count: 0, show: null, mode: null, time: '20:00', done: null, back: null, timer: 0, copied: null, error: null };
+
+function openKeep({ count = 0, show = null, mode = null } = {}) {
   const sheet = $('#keep');
   clearTimeout(keep.timer);
-  Object.assign(keep, { first, show, done: null, time: store.getPrefs().reminderAt ?? keep.time });
+  Object.assign(keep, { count, show, mode, done: null, copied: null, error: null, time: store.getPrefs().reminderAt ?? keep.time });
   if (sheet.hidden) keep.back = document.activeElement;
   drawKeep();
   sheet.hidden = false;
@@ -959,10 +976,26 @@ function drawKeep() {
   const close = iconButton('icon keep-x', 'close', '', () => closeKeep());
   close.setAttribute('aria-label', keep.done ? 'Close' : 'Not now');
   close.title = close.getAttribute('aria-label');
-  const h = el('h3', '', keep.done?.headline ?? (keep.first ? 'first dot. see you tomorrow?' : 'keep it close'));
+  const h = el('h3', '', keep.done?.headline ?? (keep.mode === 'move' ? 'bring your days over?' : keep.count ? offerHeadline(keep.count) : 'keep it close'));
   h.id = 'keep-h';
   if (keep.done) {
     sheet.replaceChildren(close, h, el('p', '', keep.done.sub));
+    return;
+  }
+  if (keep.mode === 'move') {
+    close.setAttribute('aria-label', 'Start fresh');
+    const row = el('div', 'row');
+    row.append(
+      iconButton('primary', 'paste', 'paste my days', pasteDays),
+      textButton('ghost', 'pick a saved copy', () => { closeKeep({ restore: false }); $('#import-input').click(); }),
+      textButton('ghost quiet', 'start fresh', () => closeKeep()),
+    );
+    sheet.replaceChildren(close, h, el('p', '', 'on iphone, the home screen app starts empty. if you tapped "copy my days" in safari, paste them here.'), row);
+    if (keep.error) {
+      const err = el('p', 'keep-err', keep.error);
+      err.setAttribute('role', 'alert');
+      sheet.append(err);
+    }
     return;
   }
   const canInstall = way === 'prompt' || way === 'ios';
@@ -985,11 +1018,27 @@ function drawKeep() {
   if (keep.show === 'ios' && way === 'ios') {
     const { steps, at } = iosSteps(navigator.userAgent, touchMac());
     const list = el('ol', 'steps');
-    steps.forEach((text, i) => {
+    const add = (...content) => {
       const li = el('li');
-      li.append(el('span', 'n', String(i + 1)), el('span', '', text));
+      li.append(el('span', 'n', String(list.children.length + 1)), ...content);
       list.append(li);
-    });
+    };
+    // The home screen app starts with nothing in it, so your days go across by copy and paste.
+    const days = checkinCount();
+    if (days) {
+      const failed = keep.copied === false;
+      const text = el('span', '', failed
+        ? "couldn't copy. save a copy instead, then bring it in there."
+        : keep.copied ?? 'copy your days first. the home screen app starts empty.');
+      const copy = failed
+        ? iconButton('copy-days', 'download', 'save a copy', saveCopy)
+        : iconButton('copy-days', keep.copied ? 'check' : 'copy', keep.copied ? 'copied' : 'copy my days', copyDays);
+      const wrap = el('span', 'step-copy');
+      wrap.append(text, copy);
+      add(wrap);
+    }
+    steps.forEach((text) => add(el('span', '', text)));
+    if (days) add(el('span', '', 'open it from your home screen and tap paste my days.'));
     sheet.append(list);
     if (at) {
       const arrow = el('div', `keep-arrow at-${at}`);
@@ -1022,6 +1071,41 @@ function drawKeep() {
     if (!android) go.append(textButton('ghost quiet', 'google calendar instead', () => addReminder(true)));
     sheet.append(times, go, el('p', 'fine', 'a repeating event in your own calendar app. nano habits never sees it.'));
   }
+}
+
+// Safari side of the move: everything onto the clipboard, inside the tap (Safari insists).
+function copyDays() {
+  const n = checkinCount();
+  const text = JSON.stringify(store.exportNow());
+  const done = (ok) => {
+    keep.copied = ok ? `copied ${n} day${n === 1 ? '' : 's'}. now add it to your home screen.` : false;
+    drawKeep();
+    $('#keep .copy-days')?.focus({ preventScroll: true });
+  };
+  try {
+    navigator.clipboard.writeText(text).then(() => done(true), () => done(false));
+  } catch {
+    done(false);
+  }
+}
+
+// Home screen side: read the clipboard (iOS shows its Paste button) and bring them in.
+async function pasteDays() {
+  let data;
+  try {
+    data = readCopy(await navigator.clipboard.readText());
+  } catch (err) {
+    keep.error = err.name === 'NotAllowedError'
+      ? "couldn't read the clipboard. try again, or pick a saved copy."
+      : 'nothing to paste yet. in safari, tap "copy my days" first, then come back.';
+    drawKeep();
+    $('#keep .primary')?.focus({ preventScroll: true });
+    return;
+  }
+  const { take } = compareCopy(store.rawEntriesNow(), data.entries);
+  closeKeep({ restore: false });
+  endIntro({ animate: false });
+  await applyCopy(() => store.importData(data), `brought over ${take} day${take === 1 ? '' : 's'}.`);
 }
 
 function addReminder(google) {
@@ -1463,7 +1547,18 @@ async function init() {
 
   state.entries = await store.getAll();
   const today = todayKey();
-  if (shouldPlayIntro({
+  // iPhone home screen app, opened empty: first ask about bringing Safari's days over.
+  const moving = shouldAskMove({
+    ios: isIos(navigator.userAgent, touchMac()),
+    standalone: homeWay() === 'installed',
+    count: checkinCount(),
+    asked: store.getPrefs().moveAsked,
+  });
+  if (moving) {
+    store.setPrefs({ moveAsked: true, introSeen: true });
+    setTimeout(() => openKeep({ mode: 'move' }), 600);
+  }
+  if (!moving && shouldPlayIntro({
     count: checkinCount(), introSeen: store.getPrefs().introSeen, reducedMotion: reducedMotion.matches,
   })) startIntro();
   // first open of a new month: a look back at the last one, once

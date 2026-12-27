@@ -573,6 +573,11 @@ main {
 @keyframes keep-bob { to { translate: 0 6px; } }
 @media (prefers-reduced-motion: reduce) { .keep-sheet { transition: none; } .keep-arrow { animation: none; } }
 
+.step-copy { display: grid; gap: 6px; justify-items: start; }
+.steps .copy-days { font-size: 0.8rem; padding: 6px 12px; background: var(--surface); }
+.steps .copy-days .ui-ico { width: 15px; height: 15px; }
+.keep-err { margin: 0; color: var(--danger); font-size: 0.8rem; }
+
 .data .keep-row { margin-top: 0.6rem; gap: 4px; }
 .data .keep-row button { color: var(--muted); font-size: 0.8rem; }
 .data .keep-row button:hover { color: var(--ink); }
