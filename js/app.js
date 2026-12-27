@@ -8,7 +8,7 @@ import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
 import { createDayView } from './day-view.js';
 import { gridArea, dayLabel } from './grid-layout.js';
-import { iconSvg } from './icons.js';
+import { iconSvg, uiIcon } from './icons.js';
 import {
   MONTH_NAMES, toKey, todayKey, addDays, daysInMonth, formatShort,
 } from './dates.js';
@@ -511,7 +511,7 @@ function setupThemeToggle() {
   const btn = $('#theme-btn');
   const show = () => {
     const light = document.documentElement.dataset.theme === 'light';
-    btn.textContent = light ? '☾' : '☀';
+    btn.innerHTML = uiIcon(light ? 'moon' : 'sun');
     btn.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
     btn.title = btn.getAttribute('aria-label');
   };

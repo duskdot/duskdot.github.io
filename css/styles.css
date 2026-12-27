@@ -127,6 +127,10 @@ button.primary:hover { filter: brightness(1.08); }
 button.ghost { background: transparent; border-color: transparent; }
 button.danger { color: var(--danger); }
 button.icon { padding: 0.3rem 0.7rem; font-size: 1.1rem; line-height: 1; }
+/* Interface icons (js/icons.js UI_ICONS): same round strokes as the habit icons */
+.ui-ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+button.icon:has(> .ui-ico), .dv-top button:has(> .ui-ico) { width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+.button > .ui-ico, button:not(.icon) > .ui-ico:first-child:not(:only-child) { width: 16px; height: 16px; }
 button:disabled { opacity: 0.3; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -687,7 +691,7 @@ dialog.checkin::backdrop { background: rgba(6, 7, 14, 0.6); backdrop-filter: blu
   @keyframes dv-sheet { from { transform: translateY(40px); opacity: 0; } }
   .dv-grab { display: block; width: 40px; height: 4px; border-radius: 99px; background: var(--line); margin: -6px auto 0; flex: none; }
   .dv-top { margin: -6px -10px 0 0; }
-  .dv-top button { width: 44px; height: 44px; padding: 0; font-size: 1.15rem; }
+  .dv-top button, .dv-top button:has(> .ui-ico) { width: 44px; height: 44px; padding: 0; font-size: 1.15rem; }
   .dv-actions { margin-top: auto; }
   .dv-actions small { display: none; }
   .dv-actions .primary { flex: 1; padding-block: 0.7rem; }
