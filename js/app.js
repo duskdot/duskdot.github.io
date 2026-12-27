@@ -403,9 +403,28 @@ function setupLensSelect() {
   });
 }
 
+function setupThemeToggle() {
+  const btn = $('#theme-btn');
+  const show = () => {
+    const light = document.documentElement.dataset.theme === 'light';
+    btn.textContent = light ? '☾' : '☀';
+    btn.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
+    btn.title = btn.getAttribute('aria-label');
+  };
+  btn.addEventListener('click', () => {
+    const light = document.documentElement.dataset.theme !== 'light';
+    if (light) document.documentElement.dataset.theme = 'light';
+    else delete document.documentElement.dataset.theme;
+    store.setPrefs({ theme: light ? 'light' : 'dark' });
+    show();
+  });
+  show();
+}
+
 async function init() {
   buildQuestions();
   setupLensSelect();
+  setupThemeToggle();
 
   $('#grid').addEventListener('click', (e) => {
     const cell = e.target.closest('.cell[data-date]');

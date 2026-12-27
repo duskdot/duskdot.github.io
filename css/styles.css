@@ -56,6 +56,33 @@
   background: var(--bg);
 }
 
+/* Light theme: same meanings, deeper colors so they hold up on white. */
+:root[data-theme="light"] {
+  --bg: #f5f4fb;
+  --surface: #ffffff;
+  --raised: #f0eff8;
+  --ink: #1b1a2e;
+  --muted: #64617e;
+  --line: #e3e1f0;
+  --empty: #ebe9f5;
+  --logged: #d3d0e6;
+  --future: #f3f2f9;
+  --no-ring: #a9a5c4;
+  --accent: #157560;
+  --accent-ink: #ffffff;
+  --danger: #c2412f;
+  --glow: 0 0 0 0;
+  --fill-edge: inset 0 0 0 1px rgba(27, 26, 46, 0.14);
+
+  --m1: #3f48b8; --m2: #2f7fcf; --m3: #1f9e8c; --m4: #62b545; --m5: #f0b400;
+  --e1: #7a4a1e; --e2: #a86424; --e3: #d27f22; --e4: #eba13a; --e5: #f5c560;
+  --z1: #232877; --z2: #3a41a3; --z3: #5b62cc; --z4: #8f93f0; --z5: #c4c1fa;
+  --h-wokeOnTime: #d27410; --h-water: #0b86bd; --h-exercise: #e0412e;
+  --h-meals: #3f8a1f; --h-screen: #8a63f0; --h-connect: #e04f99;
+
+  color-scheme: light;
+}
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
@@ -304,6 +331,13 @@ fieldset.q legend + * { clear: both; }
 .choice input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .choices.yesno .choice span { padding: 0.6rem; font-weight: 700; border-radius: 999px; }
 .choices.yesno .choice.yes input:checked + span { background: var(--c); color: var(--accent-ink); }
+/* On white, a tint keeps "yes" readable for every habit color. */
+:root[data-theme="light"] .choices.yesno .choice.yes input:checked + span {
+  background: color-mix(in srgb, var(--c) 18%, var(--surface));
+  color: var(--ink);
+}
+:root[data-theme="light"] dialog { box-shadow: 0 24px 70px rgba(27, 26, 46, 0.25); }
+:root[data-theme="light"] dialog::backdrop { background: rgba(27, 26, 46, 0.35); }
 
 input[type="number"], input[type="text"] {
   font: inherit;
