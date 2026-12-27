@@ -6,6 +6,10 @@
   <title>Nano Habits</title>
   <meta name="description" content="A tiny daily check-in that paints your year one pixel at a time. Private: everything stays in your browser.">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0e0f1a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="nano habits">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%230e0f1a'/%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%235a63d8' stroke-width='4' pathLength='5' stroke-dasharray='1.04 3.96' stroke-dashoffset='0' transform='rotate(-90 8 8)'/%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%234f9ee8' stroke-width='4' pathLength='5' stroke-dasharray='1.04 3.96' stroke-dashoffset='-1' transform='rotate(-90 8 8)'/%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%2345c4b0' stroke-width='4' pathLength='5' stroke-dasharray='1.04 3.96' stroke-dashoffset='-2' transform='rotate(-90 8 8)'/%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%2386d46a' stroke-width='4' pathLength='5' stroke-dasharray='1.04 3.96' stroke-dashoffset='-3' transform='rotate(-90 8 8)'/%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%23ffe07a' stroke-width='4' pathLength='5' stroke-dasharray='1.04 3.96' stroke-dashoffset='-4' transform='rotate(-90 8 8)'/%3E%3C/svg%3E">
   <script>
     // Apply the saved theme before first paint, so light-mode users don't see a dark flash.
@@ -73,6 +77,7 @@
         <label class="button" for="import-input"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg>bring in a copy</label>
         <button id="csv-btn" class="ghost csv" type="button">spreadsheet (.csv)</button>
       </div>
+      <div id="keep-row" class="row keep-row"></div>
       <div id="keep-safe"></div>
       <div id="copy-preview"></div>
     </section>
@@ -87,6 +92,7 @@
   <section id="day" class="dv" role="dialog" aria-labelledby="dv-big" hidden></section>
 
   <div id="drop" class="drop" aria-hidden="true">drop a copy to bring it in</div>
+  <div id="keep" class="keep-sheet" role="dialog" aria-labelledby="keep-h" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="boot-fail" class="boot-fail" role="alert" hidden>
     <p><b>nano habits didn't finish loading.</b><br>a reload usually fixes it. your days are safe in this browser.</p>
