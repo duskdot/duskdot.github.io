@@ -9,9 +9,11 @@ import {
   copyName, pageCopy, toCsv, readCopy, compareCopy, sinceCopy, copyStatus, nudgeDue, nudgeWords,
 } from './backup.js';
 import {
-  TIMES, niceTime, offerAt, offerHeadline, shouldAskMove, isIos, installWay, iosSteps, isAndroid, reminderIcs, googleCalendarUrl,
+  TIMES, MOMENTS, niceTime, offerAt, offerHeadline, shouldAskMove, isIos, installWay, iosSteps, isAndroid, reminderIcs, googleCalendarUrl,
 } from './coming-back.js';
-import { EVENTS, visitPath, countUrl, shouldCount } from './counts.js';
+import {
+  EVENTS, visitPath, countUrl, shouldCount, sheetShown, STREAK_MARKS, DAY_MARKS, markEvent, newMarks,
+} from './counts.js';
 import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
 import { createDayView } from './day-view.js';
@@ -64,6 +66,20 @@ function count(path, event = false) {
   if (!counter.on) return;
   const pixel = new Image();
   pixel.src = countUrl(counter.endpoint, { path, event });
+}
+
+// Milestones, once per person: streak lengths and total check-ins (see js/counts.js).
+function countMarks() {
+  if (!counter.on) return;
+  const prefs = store.getPrefs();
+  const streakNow = streak(state.entries, checkinTest, todayKey()).current;
+  const streaks = newMarks(streakNow, STREAK_MARKS, prefs.streakMarks);
+  const days = newMarks(checkinCount(), DAY_MARKS, prefs.dayMarks);
+  for (const m of streaks) count(markEvent('streak', m), true);
+  for (const m of days) count(markEvent('days', m), true);
+  if (streaks.length || days.length) {
+    store.setPrefs({ streakMarks: [...(prefs.streakMarks ?? []), ...streaks], dayMarks: [...(prefs.dayMarks ?? []), ...days] });
+  }
 }
 
 // The grid shows your entries, or the example year while it's on.
@@ -794,17 +810,18 @@ function openCheckin(date) {
       render('none', { pop: !before[date] || words.ring ? date : null, ring: words.ring });
       // Android only: one short tick. Chrome refuses (and logs) without a tap first.
       if (!reducedMotion.matches && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(12);
-      // The very first check-in: after the new dot arrives, ask once about coming back.
       if (!before[date]) {
         count(EVENTS.checkin, true);
         if (!Object.keys(before).length) count(EVENTS.firstCheckin, true);
+        countMarks();
       }
       // On the 1st, 3rd and 10th check-in: after the new dot arrives, the sheet about coming back.
       const covered = keepMoment(Object.keys(before).length);
       if (covered) {
         store.setPrefs({ keepShown: covered });
-        const count = checkinCount();
-        setTimeout(() => openKeep({ count }), 700);
+        const n = checkinCount();
+        count(sheetShown(n, MOMENTS), true);
+        setTimeout(() => openKeep({ count: n }), 700);
       } else toast(words.text, { dots: words.dots });
       return true;
     },
@@ -933,6 +950,7 @@ async function promptInstall() {
   ask.prompt();
   const { outcome } = await ask.userChoice;
   if (outcome === 'accepted') install.done = true;
+  else count(EVENTS.installDismissed, true);
   renderKeepRow();
   return outcome === 'accepted';
 }
@@ -942,9 +960,9 @@ function renderKeepRow() {
   const way = homeWay();
   const row = $('#keep-row');
   const items = [];
-  if (way === 'prompt') items.push(iconButton('ghost', 'home', 'add to home screen', promptInstall));
-  if (way === 'ios') items.push(iconButton('ghost', 'home', 'add to home screen', () => openKeep({ show: 'ios' })));
-  items.push(iconButton('ghost', 'bell', 'daily reminder', () => openKeep({ show: 'time' })));
+  if (way === 'prompt') items.push(iconButton('ghost', 'home', 'add to home screen', () => { count(EVENTS.homeScreenTapped, true); promptInstall(); }));
+  if (way === 'ios') items.push(iconButton('ghost', 'home', 'add to home screen', () => { count(EVENTS.sheetFromData, true); count(EVENTS.homeScreenTapped, true); openKeep({ show: 'ios' }); }));
+  items.push(iconButton('ghost', 'bell', 'daily reminder', () => { count(EVENTS.sheetFromData, true); count(EVENTS.reminderTapped, true); openKeep({ show: 'time' }); }));
   row.replaceChildren(...items);
 }
 
@@ -997,7 +1015,7 @@ function keepDone(headline, sub) {
 function drawKeep() {
   const sheet = $('#keep');
   const way = homeWay();
-  const close = iconButton('icon keep-x', 'close', '', () => closeKeep());
+  const close = iconButton('icon keep-x', 'close', '', () => { if (!keep.done) count(keep.mode === 'move' ? EVENTS.startFresh : EVENTS.notNow, true); closeKeep(); });
   close.setAttribute('aria-label', keep.done ? 'Close' : 'Not now');
   close.title = close.getAttribute('aria-label');
   const h = el('h3', '', keep.done?.headline ?? (keep.mode === 'move' ? 'bring your days over?' : keep.count ? offerHeadline(keep.count) : 'keep it close'));
@@ -1012,7 +1030,7 @@ function drawKeep() {
     row.append(
       iconButton('primary', 'paste', 'paste my days', pasteDays),
       textButton('ghost', 'pick a saved copy', () => { closeKeep({ restore: false }); $('#import-input').click(); }),
-      textButton('ghost quiet', 'start fresh', () => closeKeep()),
+      textButton('ghost quiet', 'start fresh', () => { count(EVENTS.startFresh, true); closeKeep(); }),
     );
     sheet.replaceChildren(close, h, el('p', '', 'on iphone, the home screen app starts empty. if you tapped "copy my days" in safari, paste them here.'), row);
     if (keep.error) {
@@ -1026,11 +1044,16 @@ function drawKeep() {
   const sub = canInstall
     ? "keep nano habits on your home screen and tomorrow's one tap away."
     : 'want a nudge each day? it goes in your own calendar.';
-  const toggle = (what) => () => { keep.show = keep.show === what ? null : what; drawKeep(); };
+  const toggle = (what) => () => {
+    keep.show = keep.show === what ? null : what;
+    if (keep.show) count(what === 'time' ? EVENTS.reminderTapped : EVENTS.homeScreenTapped, true);
+    drawKeep();
+  };
 
   const row = el('div', 'row');
   if (way === 'prompt') {
     row.append(iconButton('primary', 'home', 'add to home screen', async () => {
+      count(EVENTS.homeScreenTapped, true);
       if (await promptInstall()) keepDone('on your home screen.', 'see you tomorrow.');
       else drawKeep();
     }));
@@ -1107,7 +1130,7 @@ function copyDays() {
     $('#keep .copy-days')?.focus({ preventScroll: true });
   };
   try {
-    navigator.clipboard.writeText(text).then(() => done(true), () => done(false));
+    navigator.clipboard.writeText(text).then(() => { count(EVENTS.daysCopied, true); done(true); }, () => done(false));
   } catch {
     done(false);
   }
@@ -1130,14 +1153,14 @@ async function pasteDays() {
   closeKeep({ restore: false });
   endIntro({ animate: false });
   await applyCopy(() => store.importData(data), `brought over ${take} day${take === 1 ? '' : 's'}.`);
-  count(EVENTS.daysMoved, true);
+  count(EVENTS.daysPasted, true);
 }
 
 function addReminder(google) {
   const url = location.origin + location.pathname;
   const { time } = keep;
   store.setPrefs({ reminderAt: time });
-  count(EVENTS.reminder, true);
+  count(google ? EVENTS.reminderGoogle : EVENTS.reminderFile, true);
   if (google) {
     window.open(googleCalendarUrl({ time, url, today: todayKey() }), '_blank', 'noopener');
     keepDone('almost there.', `check it says ${niceTime(time)} every day, then save it in google calendar.`);
@@ -1566,7 +1589,12 @@ async function init() {
     openCopy(file);
   });
   setupDrop();
-  $('#keep').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeKeep(); } });
+  $('#keep').addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    if (!keep.done) count(keep.mode === 'move' ? EVENTS.startFresh : EVENTS.notNow, true);
+    closeKeep();
+  });
   count(visitPath(homeWay() === 'installed'));
   $('#counts-note').hidden = !counter.on;
   // Offline: only the built site (GitHub Pages) has a service worker; the dev server never caches.
