@@ -164,7 +164,12 @@ function renderGrid(requested = 'none', fx = {}) {
       if (key > today || example) cell.disabled = true;
       else label += answers ? ` · ${lens.describe(answers)}` : ' · no check-in';
       cell.tabIndex = key === home ? 0 : -1;
-      if (key === today && !example) cell.classList.add('today');
+      if (key === today && !example) {
+        cell.classList.add('today');
+        cell.setAttribute('aria-current', 'date');
+      }
+      cell.setAttribute('aria-controls', 'day');
+      cell.setAttribute('aria-expanded', 'false'); // true while its day view is open (markSelected)
       if (key === popKey && motion === 'pop') {
         cell.classList.add('burst');
         if (fx.ring) {
@@ -207,7 +212,8 @@ function renderGrid(requested = 'none', fx = {}) {
   tag.append(el('i'), 'example year · made up');
   $('#ex-slot').replaceChildren(...(example ? [tag] : []));
 
-  $('#year-label').textContent = year;
+  // a live region: only touch it when the year really changes, or it's read out on every redraw
+  if ($('#year-label').textContent !== String(year)) $('#year-label').textContent = year;
   $('#next-year').disabled = year >= new Date().getFullYear();
   $('#prev-year').disabled = year <= 2000;
 }
@@ -472,6 +478,7 @@ function renderFirstVisit() {
   hello.hidden = !words;
   if (words) {
     const h = el('h2');
+    h.id = 'hello-h';
     if (words.accent) {
       const [before, after] = words.headline.split(words.accent);
       h.append(before, el('em', '', words.accent), after);
@@ -549,14 +556,13 @@ async function echoMonth({ year, month }) {
     render('wave');
     await wait(reducedMotion.matches ? 0 : 450);
   }
-  if (reducedMotion.matches) return;
   const grid = $('#grid');
   // its first day: on phones months are columns, so this keeps the line above in view too
   const start = grid.querySelector(`.cell[data-date="${toKey(year, month, 1)}"]`);
   const box = start?.getBoundingClientRect();
   if (box && (box.top < 60 || box.bottom > innerHeight - 20)) {
-    start.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    await wait(450);
+    start.scrollIntoView({ block: 'center', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+    await wait(reducedMotion.matches ? 0 : 450);
   }
   grid.querySelectorAll('.ribbon.echo').forEach((r) => r.classList.remove('echo'));
   grid.classList.remove('settling');
@@ -669,10 +675,14 @@ async function reload() {
 let dayView;
 
 function markSelected(key) {
-  document.querySelectorAll('.cell.selected').forEach((c) => c.classList.remove('selected'));
+  document.querySelectorAll('.cell.selected').forEach((c) => {
+    c.classList.remove('selected');
+    c.setAttribute('aria-expanded', 'false');
+  });
   if (!key) return;
   const cell = document.querySelector(`.cell[data-date="${key}"]`);
   cell?.classList.add('selected');
+  cell?.setAttribute('aria-expanded', 'true');
   if (cell && !cell.disabled) makeTabStop(cell);
 }
 

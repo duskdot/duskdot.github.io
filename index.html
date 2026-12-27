@@ -32,7 +32,7 @@
   </header>
 
   <main>
-    <section id="hello" class="hello" aria-live="polite" hidden></section>
+    <section id="hello" class="hello" aria-labelledby="hello-h" hidden></section>
 
     <section class="toolbar" aria-label="Grid controls">
       <div class="year-nav">
@@ -56,7 +56,7 @@
     </section>
 
     <section class="grid-wrap">
-      <div id="grid" class="grid" aria-label="Your year, one square per day"></div>
+      <div id="grid" class="grid" role="group" aria-label="Your year, one dot per day"></div>
       <div id="legend" class="legend"></div>
     </section>
 
