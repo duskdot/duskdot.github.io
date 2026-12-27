@@ -375,6 +375,7 @@ dialog.checkin::backdrop { background: rgba(6, 7, 14, 0.6); backdrop-filter: blu
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
   display: grid; grid-template-rows: auto 1fr auto; padding: 16px 18px;
   cursor: grab; transition: transform 0.25s ease;
+  touch-action: none; /* a sideways-ish swipe is a swipe, not a scroll */
 }
 :root[data-theme="light"] .ck-card { box-shadow: 0 14px 32px rgba(27, 26, 46, 0.12); }
 .ck-card:active { cursor: grabbing; }

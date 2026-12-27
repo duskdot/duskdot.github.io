@@ -5,6 +5,7 @@ import { lensById } from '../js/lenses.js';
 import { HABIT_ICONS } from '../js/icons.js';
 import {
   sleepWord, answerColor, answerLabel, reply, streakLine, clampSleep,
+  SWIPE, swipeProgress, swipeResult,
 } from '../js/checkin-model.js';
 
 const q = (id) => QUESTIONS.find((x) => x.id === id);
@@ -61,4 +62,25 @@ test('clampSleep keeps old or odd values on the slider', () => {
   assert.equal(clampSleep(14), 12);
   assert.equal(clampSleep(7.3), 7.5);
   assert.equal(clampSleep(7.2), 7);
+});
+
+test('a swipe counts once the card says it does', () => {
+  // The card shows "yes"/"no" fully at progress ±1; letting go there must count.
+  assert.equal(swipeProgress(SWIPE.distance), 1);
+  assert.equal(swipeProgress(-SWIPE.distance), -1);
+  assert.equal(swipeResult(SWIPE.distance), true);
+  assert.equal(swipeResult(-SWIPE.distance), false);
+  assert.equal(swipeResult(400), true);
+  // Short, slow drags spring back.
+  assert.equal(swipeResult(SWIPE.distance - 1), null);
+  assert.equal(swipeResult(10, 2), null);
+  assert.equal(swipeProgress(SWIPE.distance / 2), 0.5);
+});
+
+test('a quick flick counts before the full distance', () => {
+  assert.equal(swipeResult(SWIPE.flickMin, SWIPE.flickSpeed), true);
+  assert.equal(swipeResult(-SWIPE.flickMin, -SWIPE.flickSpeed), false);
+  // too slow, or flicked back the other way: spring back
+  assert.equal(swipeResult(50, SWIPE.flickSpeed / 2), null);
+  assert.equal(swipeResult(50, -1), null);
 });

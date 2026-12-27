@@ -62,3 +62,23 @@ export function streakLine(days) {
 export function clampSleep(hours, min = 3, max = 12) {
   return Math.min(max, Math.max(min, Math.round(hours * 2) / 2));
 }
+
+/* ---------- swiping habit cards ---------- */
+
+// Past `distance` a swipe counts, and the card shows it (stamp at full, orb lit).
+// A quick flick counts sooner, as long as it moved a little and kept its direction.
+export const SWIPE = { distance: 80, flickMin: 30, flickSpeed: 0.45 }; // px, px, px per ms
+
+/** How far along a swipe is, from -1 (counts as no) to 1 (counts as yes). */
+export function swipeProgress(dx, distance = SWIPE.distance) {
+  return Math.max(-1, Math.min(1, dx / distance));
+}
+
+/** What letting go means: true (yes), false (no) or null (spring back). vx is in px per ms. */
+export function swipeResult(dx, vx = 0, rules = SWIPE) {
+  if (Math.abs(dx) >= rules.distance) return dx > 0;
+  const flick = Math.abs(dx) >= rules.flickMin
+    && Math.abs(vx) >= rules.flickSpeed
+    && Math.sign(vx) === Math.sign(dx);
+  return flick ? dx > 0 : null;
+}

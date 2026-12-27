@@ -10,13 +10,14 @@
 
 import { QUESTIONS, HABITS } from './questions.js';
 import { iconSvg } from './icons.js';
-import { answerColor, answerLabel, reply, sleepWord, streakLine, clampSleep } from './checkin-model.js';
+import {
+  answerColor, answerLabel, reply, sleepWord, streakLine, clampSleep, swipeProgress, swipeResult,
+} from './checkin-model.js';
 import { formatLong, formatShort, todayKey } from './dates.js';
 import { getPrefs, setPrefs } from './storage.js';
 
 const N = QUESTIONS.length;
 const ADVANCE_MS = 280;
-const SWIPE_DISTANCE = 90;
 const SLEEP = { min: 3, max: 12, start: 7, presets: [6, 7, 8, 9] };
 
 function el(tag, className, text) {
@@ -301,16 +302,22 @@ export function createCheckin(dialog) {
 
     let x0 = null;
     let dx = 0;
+    let trail = []; // recent pointer positions, to tell a flick from a slow drag
+    let done = false; // answered: ignore input while the next screen comes in
     const paint = () => {
-      const t = Math.max(-1, Math.min(1, dx / 110));
+      const t = swipeProgress(dx);
       card.style.transform = `translateX(${dx}px) rotate(${dx / 20}deg)`;
       stampYes.style.opacity = String(Math.max(0, t));
       stampNo.style.opacity = String(Math.max(0, -t));
       meta.style.opacity = String(1 - Math.min(1, Math.abs(t) * 1.5));
-      card.classList.toggle('going-yes', t > 0.35);
-      card.classList.toggle('going-no', t < -0.35);
+      // Lit only once letting go would count, so what you see is what happens.
+      card.classList.toggle('going-yes', t >= 1);
+      card.classList.toggle('going-no', t <= -1);
     };
     const fling = (yes) => {
+      if (done) return;
+      done = true;
+      x0 = null;
       card.classList.remove('nudge');
       card.style.transition = 'transform .32s ease, opacity .32s';
       dx = yes ? 420 : -420;
@@ -318,31 +325,41 @@ export function createCheckin(dialog) {
       card.style.opacity = '0';
       answer(q, yes);
     };
+    const springBack = () => {
+      x0 = null;
+      card.style.transition = 'transform .3s cubic-bezier(.3,1.6,.5,1)';
+      dx = 0;
+      paint();
+    };
+    card.addEventListener('dragstart', (e) => e.preventDefault());
     card.addEventListener('pointerdown', (e) => {
+      if (done || e.button !== 0) return;
       card.classList.remove('nudge');
       x0 = e.clientX;
+      dx = 0;
+      trail = [{ x: e.clientX, t: e.timeStamp }];
       card.setPointerCapture(e.pointerId);
       card.style.transition = 'none';
     });
     card.addEventListener('pointermove', (e) => {
       if (x0 === null) return;
       dx = e.clientX - x0;
+      trail.push({ x: e.clientX, t: e.timeStamp });
+      while (trail.length > 2 && e.timeStamp - trail[0].t > 100) trail.shift();
       paint();
     });
-    const release = () => {
+    card.addEventListener('pointerup', (e) => {
       if (x0 === null) return;
-      x0 = null;
-      if (Math.abs(dx) > SWIPE_DISTANCE) {
+      const first = trail[0];
+      const vx = first && e.timeStamp > first.t ? (e.clientX - first.x) / (e.timeStamp - first.t) : 0;
+      const result = swipeResult(dx, vx);
+      if (result === null) springBack();
+      else {
         setPrefs({ swipeSeen: true });
-        fling(dx > 0);
-      } else {
-        card.style.transition = 'transform .3s cubic-bezier(.3,1.6,.5,1)';
-        dx = 0;
-        paint();
+        fling(result);
       }
-    };
-    card.addEventListener('pointerup', release);
-    card.addEventListener('pointercancel', release);
+    });
+    card.addEventListener('pointercancel', () => { if (x0 !== null) springBack(); });
 
     const btns = el('div', 'ck-yn');
     const no = button('ck-no', '← no', () => fling(false));
