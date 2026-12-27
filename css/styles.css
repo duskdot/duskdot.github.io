@@ -550,6 +550,100 @@ dialog.checkin::backdrop { background: rgba(6, 7, 14, 0.6); backdrop-filter: blu
   .ck-edit { opacity: 1; }
 }
 
+/* ---------- day view: tap a day (see design/day-detail.html) ---------- */
+
+.cell.selected::after { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+
+.dv {
+  --c: var(--accent);
+  position: fixed;
+  z-index: 15;
+  width: 330px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  isolation: isolate;
+  animation: dv-pop 0.18s ease both;
+}
+.dv.stay { animation: none; }
+:root[data-theme="light"] .dv { box-shadow: 0 18px 50px rgba(27, 26, 46, 0.18); }
+@keyframes dv-pop { from { transform: translateY(6px) scale(0.97); opacity: 0; } }
+.dv::before { /* a glow in the day's mood color */
+  content: ""; position: absolute; z-index: -1; inset: -60px -40px auto; height: 170px;
+  background: var(--c); filter: blur(60px); opacity: 0.22; border-radius: 50%;
+}
+.dv-grab { display: none; }
+.dv-top { display: flex; align-items: center; gap: 4px; }
+.dv-date { flex: 1; font-size: 0.78rem; font-weight: 700; color: var(--accent); letter-spacing: 0.05em; }
+.dv-top button { padding: 4px 9px; color: var(--muted); }
+.dv-big { margin: 0; font-size: 1.45rem; font-weight: 800; line-height: 1.25; }
+.dv-big span { color: var(--c); }
+.dv-run { margin: -8px 0 0; font-size: 0.8rem; color: var(--muted); }
+.dv-run b { color: var(--c); font-weight: 600; }
+.dv-empty { margin: 0; color: var(--muted); font-size: 0.86rem; line-height: 1.5; }
+.dv .muted { color: var(--muted); font-weight: 400; }
+
+.dv-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dv-fact { background: var(--raised); border-radius: 12px; padding: 9px 11px; display: grid; gap: 3px; }
+.dv-fact small { font-size: 0.68rem; color: var(--muted); }
+.dv-fact > span { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-weight: 600; font-size: 0.9rem; }
+.dv-battery { display: inline-grid; grid-template-columns: repeat(5, 4px); gap: 2px; padding: 2px; border: 1.5px solid var(--muted); border-radius: 4px; }
+.dv-battery i { width: 4px; height: 9px; border-radius: 1px; background: var(--line); }
+.dv-battery i.f { background: var(--e); }
+.dv-moon { width: 10px; height: 10px; border-radius: 50%; background: var(--z); box-shadow: 0 0 8px -1px var(--z); }
+
+.dv-habits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.dv-hb { display: grid; justify-items: center; align-content: start; gap: 4px; font-size: 0.62rem; color: var(--muted); text-align: center; }
+.dv-orb {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--muted); border: 1.5px dashed var(--line);
+}
+.dv-orb svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dv-hb.yes { color: var(--ink); }
+.dv-hb.yes .dv-orb {
+  color: var(--h);
+  border: 1.5px solid color-mix(in srgb, var(--h) 70%, transparent);
+  background: color-mix(in srgb, var(--h) 16%, transparent);
+  box-shadow: 0 0 14px -6px var(--h);
+}
+.dv-hb.no .dv-orb { border: 1.5px solid var(--no-ring); }
+
+.dv-note { margin: 0; font-size: 0.86rem; line-height: 1.5; padding-left: 10px; border-left: 2px solid var(--c); overflow-wrap: anywhere; }
+.dv-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.dv-actions small { color: var(--muted); font-size: 0.7rem; }
+
+/* Phones: a bottom sheet with a steady height, so ‹ › don't jump under your thumb. */
+@media (max-width: 720px) {
+  .dv {
+    left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto;
+    min-height: min(380px, 72dvh); max-height: 78dvh; overflow-y: auto;
+    display: flex; flex-direction: column;
+    border-radius: 24px 24px 0 0; border-bottom: 0;
+    box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.4);
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+    touch-action: pan-y;
+    animation-name: dv-sheet;
+    animation-duration: 0.25s;
+  }
+  @keyframes dv-sheet { from { transform: translateY(40px); opacity: 0; } }
+  .dv-grab { display: block; width: 40px; height: 4px; border-radius: 99px; background: var(--line); margin: -6px auto 0; flex: none; }
+  .dv-top { margin: -6px -10px 0 0; }
+  .dv-top button { width: 44px; height: 44px; padding: 0; font-size: 1.15rem; }
+  .dv-actions { margin-top: auto; }
+  .dv-actions small { display: none; }
+  .dv-actions .primary { flex: 1; padding-block: 0.7rem; }
+  /* room to scroll late-month days above the sheet */
+  body.dv-open main { padding-bottom: 80dvh; }
+}
+@media (prefers-reduced-motion: reduce) { .dv { animation: none; } }
+
 /* ---------- shown only if the app fails to start ---------- */
 
 .boot-fail {
