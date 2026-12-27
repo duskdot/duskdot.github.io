@@ -1,0 +1,64 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { QUESTIONS, HABITS } from '../js/questions.js';
+import { lensById } from '../js/lenses.js';
+import { HABIT_ICONS } from '../js/icons.js';
+import {
+  sleepWord, answerColor, answerLabel, reply, streakLine, clampSleep,
+} from '../js/checkin-model.js';
+
+const q = (id) => QUESTIONS.find((x) => x.id === id);
+
+test('every possible scale and yes/no answer has a reply line', () => {
+  for (const question of QUESTIONS) {
+    const values = question.type === 'scale' ? question.options.map((o) => o.value)
+      : question.type === 'yesno' ? [true, false] : [];
+    for (const v of values) {
+      const r = reply(question, v);
+      assert.ok(r && r.text.length > 0, `${question.id}=${v} has no reply`);
+    }
+  }
+});
+
+test('every habit has a line icon', () => {
+  for (const h of HABITS) assert.ok(HABIT_ICONS[h.id], `${h.id} has no icon`);
+});
+
+test('replies carry the answer label and the color it paints', () => {
+  assert.deepEqual(reply(q('mood'), 5), { label: 'sunny', text: 'a bright one. keep it.', color: 'var(--m5)' });
+  assert.deepEqual(reply(q('water'), true), { label: 'yes', text: 'hydrated.', color: 'var(--h-water)' });
+  assert.equal(reply(q('water'), false).color, 'var(--muted)', 'a "no" has no habit color');
+  assert.equal(reply(q('note'), 'hi'), null, 'notes get no reply');
+  assert.equal(reply(q('mood'), undefined), null);
+});
+
+test('sleep words change at the same hours as the sleep lens colors', () => {
+  const sleep = lensById('sleep');
+  const pairs = [[4.5, 'barely slept'], [5, 'short night'], [6, 'almost there'], [7, 'solid sleep'], [9, 'solid sleep'], [9.5, 'long rest']];
+  for (const [h, word] of pairs) {
+    assert.equal(sleepWord(h), word, `${h}h`);
+    assert.equal(answerColor(q('sleepHours'), h), sleep.look({ sleepHours: h }).color, `${h}h color`);
+  }
+  assert.deepEqual(reply(q('sleepHours'), 7.5), { label: '7.5h', text: 'solid sleep.', color: 'var(--z4)' });
+});
+
+test('answer colors: energy has its own ramp, "no" has none', () => {
+  assert.equal(answerColor(q('energy'), 2), 'var(--e2)');
+  assert.equal(answerColor(q('mood'), 2), 'var(--m2)');
+  assert.equal(answerColor(q('exercise'), true), 'var(--h-exercise)');
+  assert.equal(answerColor(q('exercise'), false), null);
+  assert.equal(answerLabel(q('energy'), 5), 'charged');
+});
+
+test('streak line', () => {
+  assert.equal(streakLine(0), 'start a new streak');
+  assert.equal(streakLine(1), '1-day streak');
+  assert.equal(streakLine(5), '5-day streak · keep it going');
+});
+
+test('clampSleep keeps old or odd values on the slider', () => {
+  assert.equal(clampSleep(2), 3);
+  assert.equal(clampSleep(14), 12);
+  assert.equal(clampSleep(7.3), 7.5);
+  assert.equal(clampSleep(7.2), 7);
+});
