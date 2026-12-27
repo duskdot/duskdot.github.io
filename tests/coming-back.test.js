@@ -77,7 +77,7 @@ test('the iphone steps point at share where it actually is', () => {
 
 test('the calendar file: one event, every day, local time, an alert', () => {
   const ics = reminderIcs({
-    time: '20:00', url: 'https://sandeshjit.github.io/nano-habit/', today: '2026-12-27',
+    time: '20:00', url: 'https://nanohabits.github.io/', today: '2026-12-27',
     now: new Date('2026-12-27T15:04:05.678Z'), uid: 'abc',
   });
   const lines = ics.split('\r\n');
@@ -90,7 +90,7 @@ test('the calendar file: one event, every day, local time, an alert', () => {
   assert.ok(lines.some((l) => l.startsWith('DESCRIPTION:about a minute.')));
   for (const l of lines) assert.ok(new TextEncoder().encode(l).length <= 75, `too long: ${l}`);
   // folded lines unfold back to the URL
-  assert.ok(ics.replace(/\r\n /g, '').includes('DESCRIPTION:about a minute. https://sandeshjit.github.io/nano-habit/'));
+  assert.ok(ics.replace(/\r\n /g, '').includes('DESCRIPTION:about a minute. https://nanohabits.github.io/'));
 });
 
 test('the google calendar link repeats daily for five minutes', () => {
