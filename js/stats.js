@@ -31,6 +31,22 @@ export function streak(entries, test, today) {
   return { current, best };
 }
 
+/**
+ * The length of the most recent run that ended on or before `from`, looking
+ * back at most `lookback` days for it. 0 if there isn't one. Used when a streak
+ * has ended, to name the run you had instead of the loss.
+ */
+export function lastRun(entries, test, from, lookback = 30) {
+  let key = from;
+  for (let i = 0; i < lookback && !(entries[key] && test(entries[key]) === true); i++) key = addDays(key, -1);
+  let run = 0;
+  while (entries[key] && test(entries[key]) === true) {
+    run++;
+    key = addDays(key, -1);
+  }
+  return run;
+}
+
 export const habitTest = (id) => (a) => (a[id] === true ? true : a[id] === false ? false : null);
 export const checkinTest = () => true;
 

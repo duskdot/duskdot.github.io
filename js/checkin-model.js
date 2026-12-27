@@ -53,9 +53,11 @@ export function reply(q, value) {
   return { label: answerLabel(q, value), text, color: answerColor(q, value) ?? 'var(--muted)' };
 }
 
-export function streakLine(days) {
-  if (!days) return 'start a new streak';
-  return `${days}-day streak${days >= 3 ? ' · keep it going' : ''}`;
+/** The habit card's streak words. When a streak has ended, name the last run (3+ days) instead of the loss. */
+export function streakLine(days, lastRun = 0) {
+  if (days) return `${days}-day streak${days >= 3 ? ' · keep it going' : ''}`;
+  if (lastRun >= 3) return `${lastRun} days last run · go again`;
+  return 'start a new streak';
 }
 
 /** Keeps a sleep value inside the slider's range and on a half-hour step. */
