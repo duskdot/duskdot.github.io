@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "TZ=America/New_York node --test tests/",
+    "build": "node scripts/build-pages.mjs",
     "serve": "python3 -m http.server 8123 --bind 127.0.0.1"
   },
   "engines": {
