@@ -21,6 +21,15 @@ python3 -m http.server 8123
 
 Then open http://localhost:8123.
 
+## Tests
+
+Unit tests cover the data logic (dates, scoring, lenses, streaks, storage and
+backups). They use Node's built-in test runner, so there is nothing to install:
+
+```bash
+npm test
+```
+
 ## Deploy on GitHub Pages
 
 1. Push this folder to a GitHub repository.
