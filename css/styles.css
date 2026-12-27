@@ -286,13 +286,30 @@ main {
   display: grid;
   place-items: center;
 }
-.cell::after { content: ""; width: var(--dot); height: var(--dot); border-radius: 50%; transition: box-shadow 0.1s ease; }
-.cell:hover:not(:disabled) { border: 0; }
-.cell:hover:not(:disabled)::after { box-shadow: 0 0 0 2px var(--ink); }
+.cell::before, .cell::after { grid-area: 1 / 1; }
+.cell::after { content: ""; width: var(--dot); height: var(--dot); border-radius: 50%; transition: box-shadow 0.1s ease, transform 0.15s var(--ease-pop); }
+.cell:hover:not(:disabled) { border: 0; background: transparent; }
+.cell:hover:not(:disabled)::after { box-shadow: 0 0 0 2px var(--ink); transform: scale(1.12); }
+.cell:active:not(:disabled) { transform: none; }
 .cell:disabled { cursor: default; opacity: 1; }
 .cell.today::after { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink); }
 .cell:focus-visible { outline: none; }
 .cell:focus-visible::after { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+
+/* Motion (js/motion.js decides which): the year arrives in a quick diagonal wave,
+   ripples when the lens or year changes, and today's dot pops after a check-in. */
+.grid.reveal .ribbon { animation: dot-in 0.38s var(--ease-in-place) backwards; animation-delay: var(--d, 0ms); }
+@keyframes dot-in { from { opacity: 0; transform: scale(0.55); } }
+.grid.wave .ribbon { animation: dot-wave 0.24s var(--ease-standard) backwards; animation-delay: var(--d, 0ms); }
+@keyframes dot-wave { from { opacity: 0.15; transform: scale(0.85); } }
+.ribbon.pop { animation: dot-pop 0.45s var(--ease-pop) 0.25s backwards; }
+@keyframes dot-pop { 0% { transform: scale(0.6); } 55% { transform: scale(1.2); } 100% { transform: none; } }
+.cell.burst::before {
+  content: ""; width: var(--dot); height: var(--dot); border-radius: 50%; pointer-events: none;
+  box-shadow: 0 0 0 2px var(--accent);
+  animation: ring-out 0.6s var(--ease-standard) 0.25s both;
+}
+@keyframes ring-out { from { transform: scale(1); opacity: 0.9; } to { transform: scale(2.4); opacity: 0; } }
 
 .legend {
   display: flex;
@@ -386,7 +403,7 @@ main {
 }
 .st-card.st-habit:hover { background: color-mix(in srgb, var(--c) 11%, color-mix(in srgb, var(--ink) 3%, transparent)); }
 .st-card .st-months i { border-radius: 7px 7px 3px 3px; }
-.st-habit:active { transform: scale(0.985); }
+.st-habit:active:not(:disabled) { transform: scale(0.985); }
 .st-card-head { display: flex; align-items: center; gap: 10px; }
 .st-card .st-name { flex: 1; font-weight: 700; }
 .st-card .st-rate { font-size: 1.3rem; }
@@ -765,5 +782,7 @@ dialog.checkin::backdrop { background: rgba(6, 7, 14, 0.6); backdrop-filter: blu
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  .cell.burst::before { display: none; }
+  .cell:hover:not(:disabled)::after { transform: none; }
 }
