@@ -27,8 +27,8 @@
   --logged: #34375a;
   --future: #15172a;
   --no-ring: #4a4d6e;
-  --accent: #7fe0c4;
-  --accent-ink: #0e0f1a;
+  --accent: #b9a8ff; /* dusk */
+  --accent-ink: #14112a;
   --danger: #ff8a7a;
   --glow: 0 0 10px -3px;
   --fill-edge: 0 0 0 0 transparent;
@@ -81,7 +81,7 @@
   --logged: #bbb6d4;
   --future: #f3f2f9;
   --no-ring: #a9a5c4;
-  --accent: #157560;
+  --accent: #6449d6;
   --accent-ink: #ffffff;
   --danger: #c2412f;
   --glow: 0 0 0 0;
@@ -185,14 +185,15 @@ button:disabled { opacity: 0.3; cursor: default; }
 .brand h1 { font-variation-settings: "MONO" 1, "CASL" 1; }
 .brand h1 b { font-weight: 800; }
 .brand h1 span { font-weight: 400; color: var(--muted); }
-.brand.play .logo i { animation: logo-in 0.5s var(--ease-pop) both; animation-delay: calc(var(--n) * 55ms); }
-@keyframes logo-in { from { transform: scale(0); opacity: 0; } }
-.logo { display: grid; grid-template-columns: repeat(2, 8px); gap: 2px; }
-.logo i { width: 8px; height: 8px; border-radius: 50%; }
-.logo i:nth-child(1) { background: var(--m5); }
-.logo i:nth-child(2) { background: var(--h-water); }
-.logo i:nth-child(3) { background: var(--h-exercise); }
-.logo i:nth-child(4) { background: var(--m4); }
+/* One dot a day: a single dot that holds every mood, stormy round to sunny. */
+.logo {
+  width: 18px; height: 18px; border-radius: 50%; flex: none;
+  background: conic-gradient(from 200deg, var(--m1), var(--m2), var(--m3), var(--m4), var(--m5), var(--m1));
+  -webkit-mask: radial-gradient(circle, transparent 3px, #000 3.5px);
+  mask: radial-gradient(circle, transparent 3px, #000 3.5px);
+}
+.brand.play .logo { animation: logo-turn 0.7s var(--ease-standard); }
+@keyframes logo-turn { to { rotate: 1turn; } }
 .top-actions { display: flex; align-items: center; gap: 0.5rem; }
 
 main {
