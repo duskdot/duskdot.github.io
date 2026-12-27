@@ -44,7 +44,8 @@ function sameAnswers(a, b) {
   return true;
 }
 
-export function createCheckin(dialog) {
+// onClosed(date): after the dialog closes, so the app can put focus somewhere useful
+export function createCheckin(dialog, { onClosed } = {}) {
   const ambient = el('div', 'ck-ambient');
   ambient.setAttribute('aria-hidden', 'true');
   const body = el('div', 'ck-body');
@@ -78,8 +79,10 @@ export function createCheckin(dialog) {
   function close() {
     clearTimeout(advanceTimer);
     clearTimeout(ambientTimer);
+    const date = s?.date;
     if (dialog.open) dialog.close();
     s = null;
+    if (date) onClosed?.(date);
   }
 
   function requestClose() {
@@ -492,17 +495,32 @@ export function createCheckin(dialog) {
     return [wrap, foot];
   }
 
+  // onSave / onClear return true, or an error message to show here.
   async function saveDay(e) {
-    e.currentTarget.disabled = true;
-    const ok = await s.onSave({ ...s.answers });
-    if (ok) close();
-    else e.currentTarget.disabled = false;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const result = await s.onSave({ ...s.answers });
+    if (result === true) close();
+    else {
+      btn.disabled = false;
+      showError(result);
+    }
   }
 
   // No "are you sure?" here: clearing can be undone from the toast.
   async function clearDay() {
-    const ok = await s.onClear();
-    if (ok) close();
+    const result = await s.onClear();
+    if (result === true) close();
+    else showError(result);
+  }
+
+  function showError(message) {
+    const foot = dialog.querySelector('.ck-foot');
+    if (!foot) return;
+    dialog.querySelector('.ck-error')?.remove();
+    const p = el('p', 'ck-error', message || 'Something went wrong. Try again.');
+    p.setAttribute('role', 'alert');
+    foot.before(p);
   }
 
   /* ---------- keyboard ---------- */
