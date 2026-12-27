@@ -1,0 +1,162 @@
+/* Prototype only: the polished look, layered over css/styles.css when <html class="polish">.
+   Three parts: motion, a softer layout with fewer boxes, and real icons for the UI buttons. */
+
+/* ---------- prototype bar ---------- */
+.proto {
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30;
+  display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 16px;
+  border: 1px dashed var(--muted); background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(8px); font-size: 0.75rem; color: var(--muted); white-space: nowrap;
+  flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 20px);
+}
+.proto .button, .proto button { font-size: 0.75rem; padding: 4px 10px; text-decoration: none; }
+.proto [aria-current="true"] { border-color: var(--ink); color: var(--ink); background: var(--raised); }
+.proto .only-polish { display: none; }
+.polish .proto .only-polish { display: inline-flex; }
+main { padding-bottom: 6rem; }
+
+/* Motion curves (Material 3): things arriving slow down into place; small pops overshoot a little. */
+:root {
+  --ease-in-place: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ==========================================================================
+   1. Softer layout: space, tone and type instead of borders
+   ========================================================================== */
+
+/* A few soft color pools behind everything, in the app's own colors. Plain gradients, no blur filter. */
+.polish body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(45vmax 35vmax at 8% -5%, color-mix(in srgb, var(--m3) 13%, transparent), transparent 70%),
+    radial-gradient(40vmax 32vmax at 100% 30%, color-mix(in srgb, var(--h-screen) 10%, transparent), transparent 70%),
+    radial-gradient(45vmax 30vmax at 30% 105%, color-mix(in srgb, var(--m5) 7%, transparent), transparent 70%);
+}
+:root.polish[data-theme="light"] body::before { opacity: 0.8; }
+
+.polish .top { border-bottom-color: transparent; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.polish main { gap: 1.6rem; }
+
+/* Section titles become small quiet labels */
+.polish .stats h2, .polish .data h2 {
+  font-size: 0.7rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted);
+}
+
+/* Buttons and chips: soft fills, no outlines */
+.polish :where(button:not(.primary, .cell, .st-habit), .button) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  transition: background 0.15s var(--ease-standard), transform 0.1s var(--ease-standard), color 0.15s;
+}
+.polish :where(button:not(.primary, .cell, .st-habit), .button):hover {
+  border-color: transparent; background: color-mix(in srgb, var(--ink) 11%, transparent);
+}
+.polish button.ghost { background: transparent; }
+.polish .chip[aria-checked="true"] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--c) 20%, transparent);
+  box-shadow: 0 0 18px -8px var(--c);
+}
+
+/* The year floats on the page: no panel around it */
+.polish .grid-wrap { background: none; border: 0; padding: 0.4rem 0 0; position: relative; }
+.polish .grid-wrap .legend { margin-top: 1.2rem; }
+
+/* Summary numbers sit on the page, divided by space, not tiles */
+.polish .st-top { gap: 0.5rem 2rem; align-items: start; }
+.polish .st-box { background: none; border: 0; padding: 0; }
+.polish .st-value { font-size: 2rem; letter-spacing: -0.02em; line-height: 1.15; }
+.polish .st-mix .st-mix-bar { height: 10px; margin: 0.75rem 0 0.6rem; }
+.polish .st-mix-head b { font-size: 1.05rem; }
+
+/* Patterns: a soft tinted band instead of a bordered box */
+.polish .st-patterns {
+  padding: 1rem 1.2rem; border-radius: 22px;
+  background: linear-gradient(100deg,
+    color-mix(in srgb, var(--h-water) 9%, transparent),
+    color-mix(in srgb, var(--h-connect) 7%, transparent));
+}
+.polish .st-patterns p { font-size: 0.9rem; }
+
+/* Habits: a plain list; the row under your pointer lights up as a pill */
+.polish .st-rows { background: none; border: 0; padding: 0; }
+.polish .st-row + .st-row { border-top: 0; }
+.polish .st-row.st-habit { border-radius: 999px; padding: 8px 14px 8px 8px; transition: background 0.15s var(--ease-standard); }
+.polish .st-row.st-habit:hover { background: color-mix(in srgb, var(--c) 10%, transparent); }
+.polish .st-rows-head { padding-inline: 8px 14px; }
+.polish .st-row .st-months i { border-radius: 99px; }
+.polish .st-card .st-months i { border-radius: 7px 7px 3px 3px; }
+
+/* Phone cards: soft tone, no outline */
+.polish .st-card.st-habit {
+  border: 0; border-radius: 24px;
+  background: color-mix(in srgb, var(--c) 7%, color-mix(in srgb, var(--ink) 3%, transparent));
+}
+.polish .st-card.st-habit:hover { border: 0; }
+
+/* Your data: a dotted line (the grid's dots) instead of a rule */
+.polish .data {
+  border-top: 0; padding-top: 1.6rem;
+  background: radial-gradient(circle, var(--no-ring) 1.2px, transparent 1.6px) top left / 12px 4px repeat-x;
+}
+
+/* ==========================================================================
+   2. Motion
+   ========================================================================== */
+
+/* Press: everything you can tap gives a little. */
+.polish button:not(.cell):active, .polish .button:active { transform: scale(0.95); }
+.polish .st-habit:active { transform: scale(0.985); }
+
+/* Hold the grid until the script starts the reveal, so it never flashes in fully drawn. */
+.polish .grid:not(.shown) .ribbon { opacity: 0; }
+.polish .stats:not(.shown) { opacity: 0; }
+
+/* Page load: the year arrives in a quick wave, top-left to bottom-right (under a second). */
+.polish .grid.reveal .ribbon {
+  animation: dot-in 0.38s var(--ease-in-place) backwards;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes dot-in { from { opacity: 0; transform: scale(0.55); } }
+
+/* Switching what the colors show: a fast wave across the year. */
+.polish .grid.swap .ribbon {
+  animation: dot-swap 0.24s var(--ease-standard) backwards;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes dot-swap { from { opacity: 0.15; transform: scale(0.85); } }
+
+/* After a check-in: today's dot pops and sends out one ring. */
+.polish .ribbon.pop { animation: dot-pop 0.45s var(--ease-pop); }
+@keyframes dot-pop { 0% { transform: scale(0.6); } 55% { transform: scale(1.2); } 100% { transform: none; } }
+.ring-burst {
+  position: absolute; z-index: 2; pointer-events: none; border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--c, var(--accent));
+  animation: ring-out 0.6s var(--ease-standard) forwards;
+}
+@keyframes ring-out { from { transform: scale(1); opacity: 0.9; } to { transform: scale(2.4); opacity: 0; } }
+
+/* Stats fade up once, after the grid. */
+.polish .stats.shown { animation: rise 0.45s var(--ease-in-place) backwards; animation-delay: 0.25s; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+
+/* Hovering a day: the dot swells a touch. */
+.polish .cell:hover:not(:disabled)::after { transform: scale(1.12); }
+.polish .cell::after { transition: box-shadow 0.1s, transform 0.15s var(--ease-pop); }
+
+@media (prefers-reduced-motion: reduce) {
+  .polish .grid.reveal .ribbon, .polish .grid.swap .ribbon, .polish .ribbon.pop,
+  .polish .stats.shown, .ring-burst { animation: none; }
+  .polish .cell:hover:not(:disabled)::after { transform: none; }
+}
+
+/* ==========================================================================
+   3. Icons for the UI buttons (same stroke style as the habit icons)
+   ========================================================================== */
+.ui-ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.polish button.icon:has(.ui-ico), .polish .dv button:has(.ui-ico), .polish .ck-close:has(.ui-ico) {
+  width: 36px; height: 36px; padding: 0; border-radius: 50%;
+}
+.polish .data .ui-ico { width: 16px; height: 16px; }
