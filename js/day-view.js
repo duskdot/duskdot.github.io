@@ -5,7 +5,7 @@
 
 import { QUESTIONS, HABITS } from './questions.js';
 import { lensById } from './lenses.js';
-import { iconSvg } from './icons.js';
+import { iconSvg, uiIcon, UI_ICONS } from './icons.js';
 import { sleepWord } from './checkin-model.js';
 import { moodRun, ordinal, habitShortName, dayWords } from './day-model.js';
 import { addDays, formatLong, formatShort, todayKey } from './dates.js';
@@ -23,6 +23,7 @@ function el(tag, className, text) {
 function button(className, text, onClick, label) {
   const b = el('button', className, text);
   b.type = 'button';
+  if (UI_ICONS[text]) b.innerHTML = uiIcon(text); // an icon name instead of text
   b.addEventListener('click', onClick);
   if (label) b.setAttribute('aria-label', label);
   return b;
@@ -48,13 +49,13 @@ export function createDayView(box, { getEntries, isWide, onSelect, onAction }) {
 
     const top = el('div', 'dv-top');
     const weekday = formatLong(key).split(',')[0].toLowerCase();
-    const next = button('ghost', '›', () => step(1), 'Next day');
+    const next = button('ghost', 'next', () => step(1), 'Next day');
     next.disabled = addDays(key, 1) > today;
     top.append(
       el('div', 'dv-date', `${weekday} · ${formatShort(key).toLowerCase()}`),
-      button('ghost', '‹', () => step(-1), 'Previous day'),
+      button('ghost', 'prev', () => step(-1), 'Previous day'),
       next,
-      button('ghost', '×', close, 'Close'),
+      button('ghost', 'close', close, 'Close'),
     );
 
     const big = el('h2', 'dv-big');

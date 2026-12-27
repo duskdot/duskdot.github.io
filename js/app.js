@@ -8,7 +8,8 @@ import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
 import { createDayView } from './day-view.js';
 import { gridArea, dayLabel } from './grid-layout.js';
-import { iconSvg } from './icons.js';
+import { iconSvg, uiIcon } from './icons.js';
+import { waveDelay, gridMotion, countUp } from './motion.js';
 import {
   MONTH_NAMES, toKey, todayKey, addDays, daysInMonth, formatShort,
 } from './dates.js';
@@ -46,14 +47,28 @@ function dayLook(key, today) {
   return state.lens.look(answers) ?? { kind: 'logged' };
 }
 
+// Motion: the year arrives as a wave on first draw, ripples when the lens or
+// year changes, and today's dot pops when it gets its first answers.
+const gridState = { drawn: false, todayKind: null, timer: 0 };
+// [spread, duration]; the pop waits for the check-in dialog to fade first (see .ribbon.pop)
+const MOTION_MS = { reveal: [520, 380], wave: [160, 240], pop: [250, 600] };
+
 // The grid has two layers in the same cells: colored ribbons underneath
 // (decoration), and one transparent button per day on top (taps, keyboard,
 // screen readers).
-function renderGrid() {
+function renderGrid(requested = 'none') {
   const grid = $('#grid');
   const today = todayKey();
   const { year, lens, entries } = state;
   const frag = document.createDocumentFragment();
+
+  const showsToday = year === Number(today.slice(0, 4));
+  const todayKind = showsToday ? dayLook(today, today).kind : null;
+  const motion = gridMotion({
+    first: !gridState.drawn, todayBefore: gridState.todayKind, todayAfter: todayKind, requested,
+  });
+  gridState.drawn = true;
+  gridState.todayKind = todayKind;
 
   const sideways = sidewaysQuery.matches;
   const thisMonth = year === Number(today.slice(0, 4)) ? Number(today.slice(5, 7)) - 1 : -1;
@@ -76,10 +91,15 @@ function renderGrid() {
     const looks = keys.map((k) => dayLook(k, today));
     allLooks.push(...looks);
 
+    const todayIndex = showsToday && month === Number(today.slice(5, 7)) - 1 ? Number(today.slice(8)) - 1 : -1;
     for (const seg of ribbonSegments(looks)) {
       const shape = place(el('div', `ribbon ${seg.kind}`), month, seg.start + 1, seg.length);
       shape.setAttribute('aria-hidden', 'true');
       if (seg.color) shape.style.setProperty('--c', seg.color);
+      if (motion === 'reveal' || motion === 'wave') {
+        shape.style.setProperty('--d', `${waveDelay(month, seg.start + 1, sideways, MOTION_MS[motion][0])}ms`);
+      }
+      if (motion === 'pop' && todayIndex >= seg.start && todayIndex < seg.start + seg.length) shape.classList.add('pop');
       frag.append(shape);
     }
 
@@ -92,12 +112,24 @@ function renderGrid() {
       if (key > today) cell.disabled = true;
       else label += answers ? ` · ${lens.describe(answers)}` : ' · no check-in';
       if (key === today) cell.classList.add('today');
+      if (key === today && motion === 'pop') cell.classList.add('burst');
       cell.title = label;
       cell.setAttribute('aria-label', label);
       frag.append(cell);
     });
   }
+  // Motion classes only live for one animation, so later redraws stay still.
+  clearTimeout(gridState.timer);
+  grid.classList.remove('reveal', 'wave');
+  if (motion === 'reveal' || motion === 'wave') grid.classList.add(motion);
   grid.replaceChildren(frag);
+  if (motion !== 'none') {
+    const [spread, duration] = MOTION_MS[motion];
+    gridState.timer = setTimeout(() => {
+      grid.classList.remove('reveal', 'wave');
+      grid.querySelectorAll('.pop, .burst').forEach((n) => n.classList.remove('pop', 'burst'));
+    }, spread + duration + 50);
+  }
   if (dayView?.current) markSelected(dayView.current);
 
   const legend = $('#legend');
@@ -304,21 +336,39 @@ function renderStats() {
     moodMixBox(year),
   );
 
-  $('#stats').replaceChildren(
+  const box = $('#stats');
+  box.replaceChildren(
     top,
     patternsBox(year),
     el('h2', '', 'habits'),
     habitRows(stats, nowMonth),
     habitCards(stats, nowMonth),
   );
+  if (!statsCounted) animateStatsIn(box);
+}
+
+// First draw only: the section rises in after the grid, and its numbers count up.
+let statsCounted = false;
+function animateStatsIn(box) {
+  statsCounted = true;
+  box.classList.add('enter');
+  setTimeout(() => box.classList.remove('enter'), 800);
+  box.querySelectorAll('.st-value').forEach((v) => {
+    const n = v.firstChild;
+    if (n?.nodeType === Node.TEXT_NODE && /^\d+$/.test(n.textContent)) countUp(n, Number(n.textContent));
+  });
+  box.querySelectorAll('.st-rate').forEach((r) => {
+    const m = r.textContent.match(/^(\d+)%$/);
+    if (m) countUp(r, Number(m[1]), '%', 900);
+  });
 }
 
 function renderCheckinButton() {
   $('#checkin-btn').textContent = state.entries[todayKey()] ? 'edit today' : 'check in today';
 }
 
-function render() {
-  renderGrid();
+function render(gridMotionWanted) {
+  renderGrid(gridMotionWanted);
   renderStats();
   renderCheckinButton();
 }
@@ -470,7 +520,7 @@ function pickLens(id) {
   state.lens = lensById(id);
   store.setPrefs({ lens: state.lens.id });
   showLens();
-  renderGrid();
+  renderGrid('wave');
 }
 
 function setupLensChips() {
@@ -511,7 +561,7 @@ function setupThemeToggle() {
   const btn = $('#theme-btn');
   const show = () => {
     const light = document.documentElement.dataset.theme === 'light';
-    btn.textContent = light ? '☾' : '☀';
+    btn.innerHTML = uiIcon(light ? 'moon' : 'sun');
     btn.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
     btn.title = btn.getAttribute('aria-label');
   };
@@ -550,8 +600,8 @@ async function init() {
     render();
     openCheckin(todayKey());
   });
-  $('#prev-year').addEventListener('click', () => { state.year--; render(); });
-  $('#next-year').addEventListener('click', () => { state.year++; render(); });
+  $('#prev-year').addEventListener('click', () => { state.year--; render('wave'); });
+  $('#next-year').addEventListener('click', () => { state.year++; render('wave'); });
   $('#export-btn').addEventListener('click', exportBackup);
   $('#import-input').addEventListener('change', importBackup);
 

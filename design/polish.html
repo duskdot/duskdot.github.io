@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nano Habits · Polish</title>
+  <meta name="description" content="A tiny daily check-in that paints your year one pixel at a time. Private: everything stays in your browser.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%230e0f1a'/%3E%3Ccircle cx='5' cy='5' r='2.6' fill='%23ffe07a'/%3E%3Ccircle cx='11' cy='5' r='2.6' fill='%235cc8f2'/%3E%3Ccircle cx='5' cy='11' r='2.6' fill='%23ff7f6e'/%3E%3Ccircle cx='11' cy='11' r='2.6' fill='%2386d46a'/%3E%3C/svg%3E">
+  <script>
+    // Prototype: the real app page, plus design/polish.css + polish.js when "polished" is on.
+    if (location.hash !== '#now') document.documentElement.classList.add('polish');
+    document.documentElement.dataset.font = localStorage.getItem('proto-font') || 'system';
+    // Apply the saved theme before first paint, so light-mode users don't see a dark flash.
+    try {
+      if ((JSON.parse(localStorage.getItem('nano-habits:prefs')) || {}).theme === 'light') {
+        document.documentElement.dataset.theme = 'light';
+      }
+    } catch (e) { /* storage blocked: stay dark */ }
+  </script>
+  <link rel="stylesheet" href="../css/styles.css">
+  <link rel="stylesheet" href="polish.css">
+  <script type="module" src="../js/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <h1>nano habits</h1>
+    </div>
+    <div class="top-actions">
+      <button id="theme-btn" class="icon" type="button"></button>
+      <button id="checkin-btn" class="primary" type="button">check in today</button>
+    </div>
+  </header>
+
+  <main>
+    <p class="tagline">one tiny check-in a day. watch your year flow.</p>
+
+    <section class="toolbar" aria-label="Grid controls">
+      <div class="year-nav">
+        <button id="prev-year" class="icon" type="button" aria-label="Previous year">‹</button>
+        <span id="year-label" aria-live="polite"></span>
+        <button id="next-year" class="icon" type="button" aria-label="Next year">›</button>
+      </div>
+    </section>
+
+    <section class="lenses" aria-label="What the colors show">
+      <div class="lens-row">
+        <span id="lens-day-label">color by</span>
+        <div id="lens-day" class="chips" role="radiogroup" aria-labelledby="lens-day-label"></div>
+      </div>
+      <div class="lens-row">
+        <span id="lens-habit-label">habits</span>
+        <div id="lens-habits" class="chips" role="radiogroup" aria-labelledby="lens-habit-label"></div>
+      </div>
+    </section>
+
+    <section class="grid-wrap">
+      <div id="grid" class="grid" aria-label="Your year, one square per day"></div>
+      <div id="legend" class="legend"></div>
+    </section>
+
+    <section id="stats" class="stats" aria-label="Stats"></section>
+
+    <section class="data">
+      <h2>your data</h2>
+      <p>Everything stays in this browser: no account, no server. Clearing your browser data erases it, so export a backup now and then. Importing a backup also moves your year to another device.</p>
+      <div class="row">
+        <button id="export-btn" type="button">export backup</button>
+        <label class="button" for="import-input">import backup</label>
+        <input id="import-input" type="file" accept="application/json,.json" hidden>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="checkin" class="checkin" aria-label="Daily check-in"></dialog>
+
+  <section id="day" class="dv" role="dialog" aria-labelledby="dv-big" hidden></section>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="boot-fail" class="boot-fail" role="alert" hidden>
+    <p><b>nano habits didn't finish loading.</b><br>a reload usually fixes it. your days are safe in this browser.</p>
+    <button class="primary" type="button" onclick="location.reload()">reload</button>
+  </div>
+  <script>
+    // If the app never says it's ready (a script failed to load, or crashed while
+    // starting), say so plainly instead of leaving a half-drawn page.
+    addEventListener('load', () => setTimeout(() => {
+      if (document.documentElement.dataset.ready !== 'yes') document.getElementById('boot-fail').hidden = false;
+    }, 1500));
+  </script>
+  <div class="proto" role="group" aria-label="Prototype controls">
+    <span>look</span>
+    <a class="button" href="#now" data-look="now">now</a>
+    <a class="button" href="#polish" data-look="polish">polished</a>
+    <button type="button" id="replay">replay intro</button>
+    <button type="button" id="try-pop" class="only-polish">check-in pop</button>
+    <span class="sep"></span>
+    <span>font</span>
+    <button type="button" data-font="system">system</button>
+    <button type="button" data-font="recursive">recursive</button>
+    <button type="button" data-font="commit">commit</button>
+    <button type="button" data-font="geist">geist</button>
+  </div>
+  <script type="module" src="polish.js"></script>
+</body>
+</html>

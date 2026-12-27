@@ -9,7 +9,7 @@
 // Editing a day that already has answers opens on the summary.
 
 import { QUESTIONS, HABITS } from './questions.js';
-import { iconSvg } from './icons.js';
+import { iconSvg, uiIcon } from './icons.js';
 import {
   answerColor, answerLabel, reply, sleepWord, streakLine, clampSleep, swipeProgress, swipeResult,
 } from './checkin-model.js';
@@ -139,8 +139,9 @@ export function createCheckin(dialog) {
     const isToday = s.date === todayKey();
     row.append(
       el('div', 'ck-date', isToday ? `today · ${formatShort(s.date).toLowerCase()}` : formatLong(s.date).toLowerCase()),
-      button('icon ghost ck-close', '×', requestClose),
+      button('icon ghost ck-close', '', requestClose),
     );
+    row.lastChild.innerHTML = uiIcon('close');
     row.lastChild.setAttribute('aria-label', 'Close check-in');
 
     const ribbon = el('div', 'ck-ribbon');
