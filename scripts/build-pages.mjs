@@ -37,9 +37,9 @@ export function versionHtml(source, v) {
   return source.replace(/\b(href|src)="((?:css|js|fonts)\/[^"?]+)"/g, `$1="$2?v=${v}"`);
 }
 
-// The page tells the app it's the built site, so only here does the service worker start.
+// The page tells the app it's the live site: only here does the service worker start, and visits get counted.
 export function markBuilt(html) {
-  return html.replace(/<html\b([^>]*)>/, '<html$1 data-sw="on">');
+  return html.replace(/<html\b([^>]*)>/, '<html$1 data-live="on">');
 }
 
 // What the service worker saves for offline: every file the page asks for, as it asks for it.

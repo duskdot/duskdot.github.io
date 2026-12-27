@@ -22,7 +22,7 @@ test('css font urls and page links get the version', () => {
 });
 
 test('only the built page turns on the service worker', () => {
-  assert.equal(markBuilt('<!DOCTYPE html>\n<html lang="en">\n<head>'), '<!DOCTYPE html>\n<html lang="en" data-sw="on">\n<head>');
+  assert.equal(markBuilt('<!DOCTYPE html>\n<html lang="en">\n<head>'), '<!DOCTYPE html>\n<html lang="en" data-live="on">\n<head>');
 });
 
 test('the real build: only the app, every module on one version, same files same version', async () => {
@@ -44,7 +44,7 @@ test('the real build: only the app, every module on one version, same files same
     const css = await readFile(join(out, 'css/styles.css'), 'utf8');
     assert.ok(css.includes(`url(../fonts/recursive-latin-full-normal.woff2${v})`), 'font url matches the preload');
 
-    assert.match(html, /<html lang="en" data-sw="on">/);
+    assert.match(html, /<html lang="en" data-live="on">/);
 
     // the service worker saves exactly what the page asks for, under this deploy's name
     const sw = await readFile(join(out, 'sw.js'), 'utf8');

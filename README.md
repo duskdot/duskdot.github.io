@@ -6,10 +6,16 @@ Open it once a day, answer ten quick questions (mood, energy, sleep, water,
 exercise…), and that day's square fills in. Switch what the colors mean with
 **Color by**: mood, an overall day score, energy, sleep, or any single habit.
 
-- **Private:** everything is saved in your browser (`localStorage`). No account, no server, no tracking.
+- **Private:** everything is saved in your browser (`localStorage`). No account, no server.
+  The live site counts visits anonymously with [GoatCounter](https://www.goatcounter.com/):
+  no cookies, and never your answers (see `js/counts.js` for the full list of what's sent).
+  Browsers that send Global Privacy Control or Do Not Track aren't counted.
 - **No install:** a static site, plain HTML/CSS/JS with no build step.
-- **Backups:** *Export backup* downloads a JSON file; *Import backup* merges one back
-  (for each day, the most recent edit wins). This is also how you move your year to another device.
+- **Copies:** *save a copy* makes a small page of your year with the data inside;
+  *bring in a copy* merges one back (for each day, the most recent edit wins), or replaces
+  everything. This is also how you move your year to another device.
+- **Home screen:** it installs like an app and works offline. On iPhone the home screen app
+  starts empty, so *copy my days* in Safari, then *paste my days* in the app.
 
 ## Run locally
 
