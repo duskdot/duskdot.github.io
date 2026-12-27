@@ -150,6 +150,11 @@ button.icon:has(> .ui-ico), .dv-top button:has(> .ui-ico) { width: 36px; height:
 .button > .ui-ico, button:not(.icon) > .ui-ico:first-child:not(:only-child) { width: 16px; height: 16px; }
 button:disabled { opacity: 0.3; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Hidden from sight, not from keyboards and screen readers. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.sr-only:focus-visible + label.button { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* An error said inside the check-in, where you can see it */
+.ck-error { margin: 0 22px; padding: 8px 12px; border-radius: 12px; font-size: 0.8rem; color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 
 /* ---------- layout ---------- */
 
@@ -561,9 +566,13 @@ dialog.checkin::backdrop { background: rgba(6, 7, 14, 0.6); backdrop-filter: blu
 
 .ck-stage {
   flex: 1; min-height: 0; overflow-y: auto; position: relative;
-  display: flex; flex-direction: column; justify-content: center; gap: 22px;
+  display: flex; flex-direction: column; gap: 22px;
   padding: 44px 22px 8px;
 }
+/* Centered, but when it doesn't fit (a phone held sideways) it scrolls from the top
+   instead of clipping it, which justify-content: center would do. */
+.ck-stage > .ck-head, .ck-summary > :first-child { margin-top: auto; } /* .ck-echo above it is absolute */
+.ck-stage > :last-child, .ck-summary > :last-child { margin-bottom: auto; }
 .ck-echo {
   position: absolute; top: 14px; left: 22px; right: 22px; margin: 0;
   font-size: 0.82rem; color: var(--muted);
@@ -706,7 +715,7 @@ dialog.checkin::backdrop { background: rgba(6, 7, 14, 0.6); backdrop-filter: blu
 /* summary */
 .ck-summary {
   flex: 1; min-height: 0; overflow-y: auto;
-  display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 24px 22px 8px;
+  display: flex; flex-direction: column; gap: 14px; padding: 24px 22px 8px;
 }
 .ck-big { margin: 0; font-size: 1.7rem; font-weight: 800; line-height: 1.25; outline: none; }
 .ck-lines { display: grid; gap: 2px; }
@@ -893,6 +902,31 @@ dialog.checkin::backdrop { background: rgba(6, 7, 14, 0.6); backdrop-filter: blu
 }
 .toast:hover .t-time, .toast:focus-within .t-time { animation-play-state: paused; }
 @keyframes t-time { to { transform: scaleX(0); } }
+
+/* ---------- phones: thumbs need room ---------- */
+
+/* Moving through the page by keyboard: keep what gets focus clear of the sticky header. */
+html { scroll-padding-top: 5rem; scroll-padding-bottom: 1rem; }
+
+@media (max-width: 720px), (pointer: coarse) {
+  html:has(body.docked) { scroll-padding-bottom: 7rem; }
+
+  /* Small buttons keep their look but catch taps in a 44px area around them. */
+  button.icon, .top-actions button, #export-btn, label.button, .chip, .hello-actions button,
+  .ck-foot button, .ck-presets button, .ck-close, .toast .t-undo { position: relative; }
+  :where(button.icon, .top-actions button, #export-btn, label.button, .chip, .hello-actions button,
+  .ck-foot button, .ck-presets button, .ck-close, .toast .t-undo)::before { /* :where: easy to override below */
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
+  /* Chip rows are 6px apart: each chip takes half the gap, so a tap never picks the row below. */
+  .chip::before { height: calc(100% + 6px); }
+  /* The check-in's progress steps sit close together: taller, not wider. */
+  .ck-seg::before { content: ""; position: absolute; left: -2px; right: -2px; top: 50%; height: 44px; transform: translateY(-50%); }
+
+  /* Below 16px, iPhones zoom the whole page when you tap into a text field. */
+  .ck-note { font-size: 16px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
