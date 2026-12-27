@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano Habits · Design directions</title>
+<style>
+  /* ---------- page chrome (neutral, not part of any option) ---------- */
+  :root { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: #222; background: #e9e9ec; }
+  body { margin: 0; padding: 20px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .intro { color: #555; font-size: 14px; margin: 0 0 14px; max-width: 760px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 16px; font-size: 13px; }
+  .seg { display: inline-flex; background: #fff; border: 1px solid #ccc; border-radius: 9px; overflow: hidden; }
+  .seg button { font: inherit; border: 0; background: none; padding: 6px 11px; cursor: pointer; color: #333; }
+  .seg button[aria-pressed="true"] { background: #222; color: #fff; }
+  .baseline { display: inline-flex; align-items: center; gap: 6px; color: #555; }
+  .baseline i { width: 18px; height: 18px; border-radius: 4px; display: inline-block; }
+
+  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; align-items: start; }
+
+  /* ---------- shared structure; each theme only sets variables ---------- */
+  .opt {
+    border-radius: 22px;
+    padding: 18px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--body-font);
+    box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 30px rgba(0,0,0,.08);
+  }
+  .opt-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
+  .opt-head .tag {
+    flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+    background: var(--accent); color: var(--accent-ink); font-weight: 700; font-family: var(--display-font);
+  }
+  .opt-head h2 { margin: 0; font-family: var(--display-font); font-weight: var(--display-weight); font-size: 22px; letter-spacing: var(--display-tracking); text-transform: var(--display-case); }
+  .opt-head p { margin: 3px 0 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+
+  .app { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: grid; gap: 12px; }
+  .app-top { display: flex; justify-content: space-between; align-items: center; }
+  .brand { display: flex; align-items: center; gap: 8px; font-family: var(--display-font); font-weight: var(--display-weight); font-size: 17px; letter-spacing: var(--display-tracking); text-transform: var(--display-case); }
+  .brand .logo { display: grid; grid-template-columns: repeat(2, 7px); gap: 2px; }
+  .brand .logo i { width: 7px; height: 7px; border-radius: var(--cell-radius); }
+  .brand .logo i:nth-child(1) { background: var(--m5); } .brand .logo i:nth-child(2) { background: var(--m3); }
+  .brand .logo i:nth-child(3) { background: var(--m2); } .brand .logo i:nth-child(4) { background: var(--m4); }
+  .btn { font: inherit; font-size: 13px; font-weight: 600; border: 0; border-radius: var(--btn-radius); padding: 7px 12px; background: var(--accent); color: var(--accent-ink); }
+
+  .year-row { display: flex; justify-content: space-between; align-items: baseline; }
+  .year-row b { font-family: var(--num-font); font-size: 20px; }
+  .chips { display: flex; gap: 4px; }
+  .chips span { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .chips span.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+
+  .grid { display: grid; grid-template-columns: 16px repeat(12, minmax(0, 1fr)); gap: 2.5px; }
+  .grid .mh, .grid .dn { font-size: 9px; color: var(--muted); display: flex; align-items: center; justify-content: center; font-family: var(--num-font); }
+  .grid .dn { justify-content: flex-end; padding-right: 3px; }
+  .c { aspect-ratio: 1; border-radius: var(--cell-radius); background: var(--empty); box-shadow: var(--empty-ring); }
+  .c.none { visibility: hidden; }
+  .c.future { opacity: .35; }
+  .c.today { outline: 1.5px solid var(--ink); outline-offset: 1.5px; }
+  .c.m1 { background: var(--m1); box-shadow: var(--glow) var(--m1); }
+  .c.m2 { background: var(--m2); box-shadow: var(--glow) var(--m2); }
+  .c.m3 { background: var(--m3); box-shadow: var(--glow) var(--m3); }
+  .c.m4 { background: var(--m4); box-shadow: var(--glow) var(--m4); }
+  .c.m5 { background: var(--m5); box-shadow: var(--glow) var(--m5); }
+
+  .legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .legend i { width: 10px; height: 10px; border-radius: var(--cell-radius); display: inline-block; }
+
+  .strip-wrap .lbl { font-size: 11px; color: var(--muted); margin-bottom: 5px; display: flex; justify-content: space-between; }
+  .strip { display: grid; grid-template-columns: repeat(31, minmax(0, 1fr)); gap: 2px; }
+  .strip .c.yes { background: var(--yes); }
+  .strip .c.no { background: transparent; box-shadow: inset 0 0 0 1.5px var(--no); }
+
+  .q { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: var(--bg); }
+  .q .qt { font-weight: 600; font-size: 13px; margin-bottom: 8px; font-family: var(--q-font); }
+  .choices { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  .choice { border: 1px solid var(--line); border-radius: var(--btn-radius); background: var(--surface); padding: 6px 0 4px; text-align: center; }
+  .choice b { display: block; font-size: 18px; line-height: 1.2; }
+  .choice small { font-size: 10px; color: var(--muted); }
+  .choice.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--selected); }
+  .yn { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 10px; }
+  .yn .choice { font-size: 13px; font-weight: 600; padding: 7px 0; }
+
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; background: var(--bg); }
+  .stat small { display: block; font-size: 11px; color: var(--muted); }
+  .stat b { font-family: var(--num-font); font-size: 22px; }
+
+  .swatches { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .swatches li { font-size: 10px; color: var(--muted); text-align: center; font-family: ui-monospace, monospace; }
+  .swatches li i { display: block; height: 34px; border-radius: 8px; margin-bottom: 4px; }
+  .notes { margin: 12px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .notes b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- Option A: Paper ---------- */
+  .theme-a {
+    --display-font: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --display-weight: 600; --display-tracking: -0.01em; --display-case: none;
+    --body-font: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --q-font: "Iowan Old Style", Palatino, Georgia, serif;
+    --num-font: "Iowan Old Style", Palatino, Georgia, serif;
+    --cell-radius: 3px; --btn-radius: 10px; --glow: 0 0 0 0; --empty-ring: none;
+    --bg: #f6f1e7; --surface: #fffdf8; --ink: #2b2420; --muted: #7a6e62; --line: #e6dccb; --empty: #ece4d4;
+    --accent: #4a3a6b; --accent-ink: #fffdf8; --selected: #efe9f4;
+    --m1: #2e2a5a; --m2: #6b4c8c; --m3: #c0688a; --m4: #f2995e; --m5: #f4c430;
+    --yes: #4a3a6b; --no: #b9ab98;
+  }
+  [data-mode="dark"] .theme-a {
+    --bg: #1a1726; --surface: #221d31; --ink: #f3ecdf; --muted: #a59cb5; --line: #352f48; --empty: #2d2840;
+    --accent: #f4c430; --accent-ink: #1a1726; --selected: #3a3222;
+    --m1: #5a51b5; --m2: #8f63b5; --m3: #d0739a; --m4: #f5a26a; --m5: #f6d25c;
+    --yes: #f4c430; --no: #6d6584;
+  }
+
+  /* ---------- Option B: Garden ---------- */
+  .theme-b {
+    --display-font: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+    --display-weight: 700; --display-tracking: -0.02em; --display-case: none;
+    --body-font: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+    --q-font: inherit; --num-font: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+    --cell-radius: 50%; --btn-radius: 999px; --glow: 0 0 0 0; --empty-ring: inset 0 0 0 1px #d6dfd1;
+    --bg: #f3f5ef; --surface: #ffffff; --ink: #1d2a22; --muted: #5f6f64; --line: #dfe6da; --empty: transparent;
+    --accent: #23735a; --accent-ink: #ffffff; --selected: #e6f2ea;
+    --m1: #efe3b8; --m2: #cfe29b; --m3: #8fcb84; --m4: #48a679; --m5: #1f6f5c;
+    --yes: #23735a; --no: #9aa99f;
+  }
+  [data-mode="dark"] .theme-b {
+    --bg: #111915; --surface: #18221d; --ink: #e7efe9; --muted: #93a399; --line: #29362f; --empty-ring: inset 0 0 0 1px #33433a;
+    --accent: #7fd39b; --accent-ink: #10201a; --selected: #1f3328;
+    --m1: #5e5a3e; --m2: #7f9a4e; --m3: #5fbf78; --m4: #7fe3b0; --m5: #d2fbe0;
+    --yes: #7fd39b; --no: #5e6f65;
+  }
+
+  /* ---------- Option C: Arcade ---------- */
+  .theme-c {
+    --display-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --display-weight: 800; --display-tracking: 0.06em; --display-case: uppercase;
+    --body-font: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --q-font: inherit; --num-font: ui-monospace, "SF Mono", Menlo, monospace;
+    --cell-radius: 2px; --btn-radius: 6px; --glow: 0 0 0 0; --empty-ring: none;
+    --bg: #faf8ff; --surface: #ffffff; --ink: #17132e; --muted: #6a6390; --line: #e4e0f5; --empty: #eeebfa;
+    --accent: #4b3fd6; --accent-ink: #ffffff; --selected: #eeeaff;
+    --m1: #4b3fd6; --m2: #9b5de5; --m3: #f15bb5; --m4: #fca34d; --m5: #fee440;
+    --yes: #4b3fd6; --no: #b3acd6;
+  }
+  [data-mode="dark"] .theme-c {
+    --bg: #0d0b1a; --surface: #15122a; --ink: #f4f1ff; --muted: #9a93c4; --line: #2a2450; --empty: #1e1a3a;
+    --accent: #fee440; --accent-ink: #0d0b1a; --selected: #2a2540;
+    --m1: #5b4fff; --glow: 0 0 7px -1px;
+    --yes: #fee440; --no: #5a5388;
+  }
+</style>
+</head>
+<body>
+  <h1>Nano Habits · pick a design direction</h1>
+  <p class="intro">
+    Same sample year in all three. Toggle light/dark and the color-vision simulations to check each palette.
+    The mood colors in every option change in <b>lightness</b> as well as hue, so they still read in order for color-blind people and in grayscale.
+    In the habit strip, “no” is a ring and “yes” is a filled square, so the difference isn't carried by color alone.
+  </p>
+
+  <div class="controls">
+    <div class="seg" id="mode">
+      <button data-v="light" aria-pressed="true">Light</button>
+      <button data-v="dark" aria-pressed="false">Dark</button>
+    </div>
+    <div class="seg" id="vision">
+      <button data-v="none" aria-pressed="true">Normal vision</button>
+      <button data-v="deut" aria-pressed="false">Deuteranopia</button>
+      <button data-v="prot" aria-pressed="false">Protanopia</button>
+      <button data-v="trit" aria-pressed="false">Tritanopia</button>
+      <button data-v="gray" aria-pressed="false">Grayscale</button>
+    </div>
+    <span class="baseline">v1 today:
+      <i style="background:#e0625a"></i><i style="background:#f0a15a"></i><i style="background:#f2d36b"></i><i style="background:#9fd07a"></i><i style="background:#3fae6a"></i>
+    </span>
+  </div>
+
+  <div class="options" id="options" data-mode="light">
+    <article class="opt theme-a" data-name="A">
+      <header class="opt-head"><span class="tag">A</span><div><h2>Paper</h2>
+        <p>Calm and warm, like a well-kept journal. Serif headings. Moods go from dusk (indigo) to sunshine (saffron).</p></div></header>
+    </article>
+    <article class="opt theme-b" data-name="B">
+      <header class="opt-head"><span class="tag">B</span><div><h2>Garden</h2>
+        <p>Soft and friendly, with rounded type and round “seeds”. Good days grow from pale straw to deep green, so your year looks like it's growing.</p></div></header>
+    </article>
+    <article class="opt theme-c" data-name="C">
+      <header class="opt-head"><span class="tag">C</span><div><h2>Arcade</h2>
+        <p>Bold and playful, with pixel-game energy. Monospace labels. Moods go from electric indigo to neon yellow, and filled pixels glow in dark mode.</p></div></header>
+    </article>
+  </div>
+
+  <!-- Color-vision simulation matrices (Machado et al. 2009, full severity) -->
+  <svg width="0" height="0" style="position:absolute">
+    <filter id="deut"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter>
+    <filter id="prot"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
+    <filter id="trit"><feColorMatrix type="matrix" values="1.255528 -0.076749 -0.178779 0 0  -0.078411 0.930809 0.147602 0 0  0.004733 0.691367 0.303900 0 0  0 0 0 1 0"/></filter>
+    <filter id="gray"><feColorMatrix type="saturate" values="0"/></filter>
+  </svg>
+
+<script>
+  // Deterministic sample year so all three options show the same data.
+  function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const rand = mulberry32(7);
+  const YEAR = 2026, TODAY = { m: 11, d: 26 };
+  const MONTHS = 'JFMAMJJASOND';
+  const dim = (m) => new Date(YEAR, m + 1, 0).getDate();
+  // Moods drift in runs (good weeks, rough weeks) around a gentle seasonal curve.
+  const sample = {};
+  let drift = 0;
+  for (let m = 0; m < 12; m++) {
+    for (let d = 1; d <= dim(m); d++) {
+      if (m > TODAY.m || (m === TODAY.m && d > TODAY.d)) continue;
+      drift = drift * 0.8 + (rand() - 0.5) * 1.1;
+      if (rand() < 0.08) continue; // missed day
+      const season = Math.sin(((m * 30 + d) / 365) * Math.PI) * 0.7; // a little happier mid-year
+      const v = 2.75 + season + drift * 2.2 + (rand() - 0.5) * 1.1;
+      sample[`${m}-${d}`] = Math.max(1, Math.min(5, Math.round(v)));
+    }
+  }
+  const water = Array.from({ length: 31 }, (_, i) => (i + 1 > TODAY.d ? 'future' : rand() < 0.08 ? '' : rand() < 0.72 ? 'yes' : 'no'));
+
+  const LABELS = ['Awful', 'Meh', 'Okay', 'Good', 'Great'];
+  const EMOJI = ['😞', '🙁', '😐', '🙂', '😄'];
+  const NOTES = {
+    A: ['<b>Feel:</b> quiet, grown-up, timeless.', '<b>Watch:</b> serif fonts vary by device (Iowan on Apple, Georgia elsewhere).', '<b>Dark mode</b> becomes a night sky with a saffron accent.'],
+    B: ['<b>Feel:</b> gentle, encouraging, cozy.', '<b>Watch:</b> “Awful” is the palest color, so bad days are quiet rather than loud. Some people like that; some find it hides rough patches.', '<b>Empty days</b> are hollow rings, so they never get confused with a pale filled day.'],
+    C: ['<b>Feel:</b> fun, gamey, made to screenshot and share.', '<b>Watch:</b> the loudest of the three. Great for sharing, but maybe tiring every day.', '<b>Dark mode</b> is the star: glowing pixels on deep navy.'],
+  };
+
+  function buildApp(name) {
+    const app = document.createElement('div');
+    app.className = 'app';
+    let grid = '<div></div>' + [...MONTHS].map((m) => `<div class="mh">${m}</div>`).join('');
+    for (let d = 1; d <= 31; d++) {
+      grid += `<div class="dn">${d % 5 === 0 || d === 1 ? d : ''}</div>`;
+      for (let m = 0; m < 12; m++) {
+        if (d > dim(m)) { grid += '<div class="c none"></div>'; continue; }
+        const future = m > TODAY.m || (m === TODAY.m && d > TODAY.d);
+        const v = sample[`${m}-${d}`];
+        const cls = ['c', future ? 'future' : '', v ? `m${v}` : '', m === TODAY.m && d === TODAY.d ? 'today' : ''].join(' ');
+        grid += `<div class="${cls}"></div>`;
+      }
+    }
+    app.innerHTML = `
+      <div class="app-top">
+        <span class="brand"><span class="logo"><i></i><i></i><i></i><i></i></span>Nano Habits</span>
+        <button class="btn">Check in</button>
+      </div>
+      <div class="year-row"><b>2026</b>
+        <div class="chips"><span class="on">Mood</span><span>Score</span><span>Sleep</span><span>Habits</span></div>
+      </div>
+      <div class="grid">${grid}</div>
+      <div class="legend">${LABELS.map((l, i) => `<span><i style="background:var(--m${i + 1})"></i>${l}</span>`).join('')}</div>
+      <div class="strip-wrap">
+        <div class="lbl"><span>Habit lens · Water · December</span><span>■ yes &nbsp;○ no</span></div>
+        <div class="strip">${water.map((w) => `<div class="c ${w}"></div>`).join('')}</div>
+      </div>
+      <div class="q">
+        <div class="qt">How was your mood today?</div>
+        <div class="choices">${LABELS.map((l, i) => `<div class="choice ${i === 3 ? 'on' : ''}"><b>${EMOJI[i]}</b><small>${l}</small></div>`).join('')}</div>
+        <div class="yn"><div class="choice on">Yes</div><div class="choice">No</div></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><small>Check-in streak</small><b>12d</b></div>
+        <div class="stat"><small>Average mood</small><b>3.6</b></div>
+      </div>`;
+    const sw = document.createElement('ul');
+    sw.className = 'swatches';
+    sw.innerHTML = LABELS.map((l, i) => `<li><i style="background:var(--m${i + 1})"></i>${l}</li>`).join('');
+    const notes = document.createElement('ul');
+    notes.className = 'notes';
+    notes.innerHTML = NOTES[name].map((n) => `<li>${n}</li>`).join('');
+    return [app, sw, notes];
+  }
+
+  document.querySelectorAll('.opt').forEach((opt) => opt.append(...buildApp(opt.dataset.name)));
+
+  function seg(id, onChange) {
+    const el = document.getElementById(id);
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      el.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      onChange(b.dataset.v);
+    });
+  }
+  const options = document.getElementById('options');
+  seg('mode', (v) => { options.dataset.mode = v; });
+  seg('vision', (v) => { options.style.filter = v === 'none' ? '' : `url(#${v})`; });
+</script>
+</body>
+</html>
