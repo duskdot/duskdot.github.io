@@ -2,6 +2,7 @@ import { QUESTIONS, HABITS } from './questions.js';
 import { LENSES, lensById } from './lenses.js';
 import * as store from './storage.js';
 import { streak, habitTest, checkinTest } from './stats.js';
+import { ribbonSegments } from './ribbons.js';
 import {
   MONTH_INITIALS, MONTH_NAMES, toKey, todayKey, daysInMonth, formatLong, formatShort,
 } from './dates.js';
@@ -24,53 +25,65 @@ const state = {
 
 /* ---------------- grid ---------------- */
 
+/** Places a grid child at a month column and day row (both 1-based day, 0-based month). */
+function place(node, month, day, span = 1) {
+  node.style.gridColumn = month + 2;
+  node.style.gridRow = `${day + 1} / span ${span}`;
+  return node;
+}
+
+/** What one day looks like under the current lens. */
+function dayLook(key, today) {
+  if (key > today) return { kind: 'future' };
+  const answers = state.entries[key];
+  if (!answers) return { kind: 'empty' };
+  return state.lens.look(answers) ?? { kind: 'logged' };
+}
+
+// The grid has two layers in the same cells: colored ribbons underneath
+// (decoration), and one transparent button per day on top (taps, keyboard,
+// screen readers).
 function renderGrid() {
   const grid = $('#grid');
   const today = todayKey();
   const { year, lens, entries } = state;
   const frag = document.createDocumentFragment();
 
-  frag.append(el('div'));
   MONTH_INITIALS.forEach((m, i) => {
     const head = el('div', 'month', m);
     head.title = MONTH_NAMES[i];
+    head.style.gridColumn = i + 2;
+    head.style.gridRow = 1;
     frag.append(head);
   });
-
   for (let day = 1; day <= 31; day++) {
-    frag.append(el('div', 'daynum', String(day)));
-    for (let month = 0; month < 12; month++) {
-      if (day > daysInMonth(year, month)) {
-        frag.append(el('div', 'cell none'));
-        continue;
-      }
-      const key = toKey(year, month, day);
+    frag.append(place(el('div', 'daynum', String(day)), -1, day));
+  }
+
+  for (let month = 0; month < 12; month++) {
+    const keys = [];
+    for (let day = 1; day <= daysInMonth(year, month); day++) keys.push(toKey(year, month, day));
+
+    for (const seg of ribbonSegments(keys.map((k) => dayLook(k, today)))) {
+      const shape = place(el('div', `ribbon ${seg.kind}`), month, seg.start + 1, seg.length);
+      shape.setAttribute('aria-hidden', 'true');
+      if (seg.color) shape.style.setProperty('--c', seg.color);
+      frag.append(shape);
+    }
+
+    keys.forEach((key, i) => {
       const answers = entries[key];
-      const cell = el('button', 'cell');
+      const cell = place(el('button', 'cell'), month, i + 1);
       cell.type = 'button';
       cell.dataset.date = key;
-
       let label = formatShort(key);
-      if (key > today) {
-        cell.classList.add('future');
-        cell.disabled = true;
-      } else if (answers) {
-        const look = lens.look(answers);
-        if (look?.kind === 'fill') {
-          cell.classList.add('fill');
-          cell.style.setProperty('--c', look.color);
-        } else {
-          cell.classList.add(look?.kind === 'ring' ? 'ring' : 'logged');
-        }
-        label += ` · ${lens.describe(answers)}`;
-      } else {
-        label += ' · no check-in';
-      }
+      if (key > today) cell.disabled = true;
+      else label += answers ? ` · ${lens.describe(answers)}` : ' · no check-in';
       if (key === today) cell.classList.add('today');
       cell.title = label;
       cell.setAttribute('aria-label', label);
       frag.append(cell);
-    }
+    });
   }
   grid.replaceChildren(frag);
 
