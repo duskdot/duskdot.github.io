@@ -56,6 +56,11 @@
 
   --radius: 18px;
 
+  /* Motion (Material 3 curves): arriving things slow into place; small pops overshoot a little. */
+  --ease-in-place: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+
   color-scheme: dark;
   font-family: var(--mono);
   font-variation-settings: "MONO" 1, "CASL" 0.5;
@@ -95,6 +100,15 @@
 [hidden] { display: none !important; }
 
 body { margin: 0; min-height: 100vh; line-height: 1.5; }
+/* A few soft pools of the app's own colors behind the page. Plain gradients: cheap to draw. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(45vmax 35vmax at 8% -5%, color-mix(in srgb, var(--m3) 13%, transparent), transparent 70%),
+    radial-gradient(40vmax 32vmax at 100% 30%, color-mix(in srgb, var(--h-screen) 10%, transparent), transparent 70%),
+    radial-gradient(45vmax 30vmax at 30% 105%, color-mix(in srgb, var(--m5) 7%, transparent), transparent 70%);
+}
+:root[data-theme="light"] body::before { opacity: 0.8; }
 
 h1, h2 { margin: 0; line-height: 1.2; font-weight: 700; }
 h1 { font-size: 1.05rem; letter-spacing: -0.01em; }
@@ -106,8 +120,8 @@ button, .button, select {
   font: inherit;
   font-size: 0.86rem;
   color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  border: 1px solid transparent;
   border-radius: 999px;
   padding: 0.5rem 0.95rem;
   cursor: pointer;
@@ -115,8 +129,10 @@ button, .button, select {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
+  transition: background 0.15s var(--ease-standard), transform 0.1s var(--ease-standard), color 0.15s;
 }
-button:hover, .button:hover, select:hover { border-color: var(--muted); }
+button:hover, .button:hover, select:hover { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+button:active:not(:disabled), .button:active { transform: scale(0.95); }
 button.primary {
   background: var(--accent);
   color: var(--accent-ink);
@@ -125,6 +141,7 @@ button.primary {
 }
 button.primary:hover { filter: brightness(1.08); }
 button.ghost { background: transparent; border-color: transparent; }
+button.ghost:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 button.danger { color: var(--danger); }
 button.icon { padding: 0.3rem 0.7rem; font-size: 1.1rem; line-height: 1; }
 /* Interface icons (js/icons.js UI_ICONS): same round strokes as the habit icons */
@@ -145,9 +162,8 @@ button:disabled { opacity: 0.3; cursor: default; }
   justify-content: space-between;
   gap: 1rem;
   padding: 0.8rem max(1rem, calc((100vw - 600px) / 2));
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
   backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 0.6rem; }
 .logo { display: grid; grid-template-columns: repeat(2, 8px); gap: 2px; }
@@ -163,7 +179,7 @@ main {
   margin: 0 auto;
   padding: 1.1rem 1rem 4rem;
   display: grid;
-  gap: 1.25rem;
+  gap: 1.6rem;
 }
 /* Wider screens: room for the sideways year. */
 @media (min-width: 721px) {
@@ -193,14 +209,13 @@ main {
   padding: 6px 12px;
   gap: 8px;
   color: var(--muted);
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  transition: background 0.15s, color 0.15s, transform 0.1s var(--ease-standard);
 }
 .chip:hover { color: var(--ink); }
 .chip[aria-checked="true"] {
   color: var(--ink);
-  border-color: color-mix(in srgb, var(--c) 75%, var(--line));
-  background: color-mix(in srgb, var(--c) 15%, var(--surface));
-  box-shadow: 0 0 14px -6px var(--c);
+  background: color-mix(in srgb, var(--c) 20%, transparent);
+  box-shadow: 0 0 18px -8px var(--c);
 }
 /* scale lenses show their five colors; habits show their icon */
 .chip .ramp { display: inline-flex; gap: 1px; }
@@ -215,12 +230,8 @@ main {
 
 /* ---------- year grid ---------- */
 
-.grid-wrap {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 1.1rem 0.75rem;
-}
+/* The year floats on the page: no panel around it. */
+.grid-wrap { position: relative; padding: 0.4rem 0 0; }
 /* Phones: one column per month, days run down. Dots are sized to the width,
    and each day's tap area is the whole column. */
 .grid-wrap { container-type: inline-size; }
@@ -302,11 +313,13 @@ main {
 /* ---------- stats (see design/stats.html): rows on laptops, stacked cards on phones ---------- */
 
 .stats { display: grid; gap: 0.75rem; }
-.stats h2 { margin: 0.4rem 0 0; }
-.st-top { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.75rem; }
-.st-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.85rem 1rem; }
+/* Section titles are small quiet labels */
+.stats h2, .data h2 { margin: 0.4rem 0 0; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+/* Summary numbers sit on the page, divided by space rather than tiles */
+.st-top { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.5rem 2rem; align-items: start; }
+.st-box { padding: 0; }
 .st-label { font-size: 0.72rem; color: var(--muted); }
-.st-value { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.st-value { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; letter-spacing: -0.02em; line-height: 1.15; }
 .st-value small { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
 .st-sub { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
 
@@ -320,7 +333,14 @@ main {
 .st-mix-key i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .st-mix-key b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-.st-patterns p { margin: 0.4rem 0 0; font-size: 0.86rem; line-height: 1.55; }
+/* Patterns: a soft tinted band */
+.st-box.st-patterns {
+  padding: 1rem 1.2rem; border-radius: 22px;
+  background: linear-gradient(100deg,
+    color-mix(in srgb, var(--h-water) 9%, transparent),
+    color-mix(in srgb, var(--h-connect) 7%, transparent));
+}
+.st-patterns p { margin: 0.4rem 0 0; font-size: 0.9rem; line-height: 1.55; }
 .st-patterns b { font-weight: 600; }
 
 .st-orb {
@@ -344,21 +364,29 @@ main {
 .st-streak { font-size: 0.78rem; color: var(--muted); }
 .st-streak b { color: var(--c); }
 
-.st-rows { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; }
+/* Habits: a plain list; the row under your pointer lights up as a pill */
+.st-rows { padding: 0; }
 .st-rows-head, .st-row {
   display: grid; grid-template-columns: 34px minmax(8rem, 1fr) minmax(180px, 2.2fr) 7.5rem 4rem; gap: 14px; align-items: center;
 }
-.st-rows-head { padding: 6px 8px 2px; font-size: 0.66rem; color: var(--muted); }
+.st-rows-head { padding: 6px 14px 2px 8px; font-size: 0.66rem; color: var(--muted); }
 .st-rows-head span:last-child { text-align: right; }
-.st-row.st-habit { padding: 10px 8px; border: 0; border-radius: 12px; background: none; align-items: center; }
-.st-row.st-habit:hover { background: var(--raised); }
-.st-row + .st-row { border-top: 1px solid var(--line); }
+.st-row.st-habit { padding: 8px 14px 8px 8px; border: 0; border-radius: 999px; background: none; align-items: center; transition: background 0.15s var(--ease-standard), transform 0.1s var(--ease-standard); }
+.st-row.st-habit:hover { background: color-mix(in srgb, var(--c) 10%, transparent); }
+.st-row .st-months i { border-radius: 99px; }
 .st-row .st-months { height: 26px; }
 .st-row .st-rate { text-align: right; font-size: 1.05rem; }
 
 .st-cards { display: none; gap: 0.75rem; }
-.st-card.st-habit { display: grid; gap: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
-.st-card.st-habit:hover { border-color: color-mix(in srgb, var(--c) 50%, var(--line)); }
+/* Phone cards: soft tone, no outline */
+.st-card.st-habit {
+  display: grid; gap: 12px; padding: 14px 16px; border: 0; border-radius: 24px;
+  background: color-mix(in srgb, var(--c) 7%, color-mix(in srgb, var(--ink) 3%, transparent));
+  transition: background 0.15s var(--ease-standard), transform 0.1s var(--ease-standard);
+}
+.st-card.st-habit:hover { background: color-mix(in srgb, var(--c) 11%, color-mix(in srgb, var(--ink) 3%, transparent)); }
+.st-card .st-months i { border-radius: 7px 7px 3px 3px; }
+.st-habit:active { transform: scale(0.985); }
 .st-card-head { display: flex; align-items: center; gap: 10px; }
 .st-card .st-name { flex: 1; font-weight: 700; }
 .st-card .st-rate { font-size: 1.3rem; }
@@ -374,7 +402,11 @@ main {
 
 /* ---------- data section ---------- */
 
-.data { border-top: 1px solid var(--line); padding-top: 1.25rem; }
+/* A dotted line (the grid's dots) instead of a rule */
+.data {
+  padding-top: 1.6rem;
+  background: radial-gradient(circle, var(--no-ring) 1.2px, transparent 1.6px) top left / 12px 4px repeat-x;
+}
 .data p { color: var(--muted); font-size: 0.82rem; margin: 0.4rem 0 0.8rem; font-family: var(--sans); font-variation-settings: "MONO" 0, "CASL" 0.5; }
 .row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 
