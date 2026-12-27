@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano Habits · Day detail</title>
+<script>
+  try {
+    if (JSON.parse(localStorage.getItem('nano-habits:prefs') || '{}').theme === 'light') {
+      document.documentElement.dataset.theme = 'light';
+    }
+  } catch {}
+</script>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  /* Prototype only: what you see when you tap a day.
+     A = a drawer that slides in from the right (laptop).
+     B = a small card that pops up next to the day (laptop).
+     Phones get the same bottom sheet in both.
+     In all: ← / → walk through days, Esc closes, "edit" opens the check-in. */
+
+  .cell.selected::after { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+
+  /* ---------- the day card (shared content) ---------- */
+  .day {
+    --c: var(--accent);
+    background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+    display: grid; gap: 14px; align-content: start; padding: 16px 18px 18px;
+    position: fixed; z-index: 25; overflow: hidden; isolation: isolate;
+  }
+  .day[hidden] { display: none; }
+  .day::before { /* a glow in the day's mood color */
+    content: ""; position: absolute; z-index: -1; inset: -60px -40px auto; height: 170px;
+    background: var(--c); filter: blur(60px); opacity: 0.22; border-radius: 50%;
+  }
+  .day-top { display: flex; align-items: center; gap: 4px; }
+  .day-date { flex: 1; font-size: 0.78rem; font-weight: 700; color: var(--accent); letter-spacing: 0.05em; }
+  .day-top button { padding: 4px 9px; color: var(--muted); }
+  .day-big { margin: 0; font-size: 1.45rem; font-weight: 800; line-height: 1.25; }
+  .day-big span { color: var(--c); }
+  .day-run { margin: -8px 0 0; font-size: 0.8rem; color: var(--muted); }
+  .day-run b { color: var(--c); font-weight: 600; }
+  .day-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fact { background: var(--raised); border-radius: 12px; padding: 9px 11px; display: grid; gap: 3px; }
+  .fact small { font-size: 0.68rem; color: var(--muted); }
+  .fact span { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 0.9rem; }
+  .fact .muted { color: var(--muted); font-weight: 400; }
+  .battery { display: inline-grid; grid-template-columns: repeat(5, 4px); gap: 2px; padding: 2px; border: 1.5px solid var(--muted); border-radius: 4px; }
+  .battery i { width: 4px; height: 9px; border-radius: 1px; background: var(--line); }
+  .battery i.f { background: var(--e); }
+  .moon { width: 10px; height: 10px; border-radius: 50%; background: var(--z); box-shadow: 0 0 8px -1px var(--z); }
+  .day-habits { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .hb { display: grid; justify-items: center; gap: 4px; font-size: 0.62rem; color: var(--muted); text-align: center; }
+  .hb .orb {
+    width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    color: var(--muted); border: 1.5px dashed var(--line);
+  }
+  .hb .orb svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .hb.yes { color: var(--ink); }
+  .hb.yes .orb { color: var(--h); border: 1.5px solid color-mix(in srgb, var(--h) 70%, transparent); background: color-mix(in srgb, var(--h) 16%, transparent); box-shadow: 0 0 14px -6px var(--h); }
+  .hb.no .orb { border: 1.5px solid var(--no-ring); }
+  .day-note { margin: 0; font-size: 0.86rem; line-height: 1.5; padding-left: 10px; border-left: 2px solid var(--c); }
+  .day-empty { margin: 0; color: var(--muted); font-size: 0.86rem; line-height: 1.5; }
+  .day-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .day-actions small { color: var(--muted); font-size: 0.7rem; }
+
+  /* ---------- A: drawer from the right ---------- */
+  .variant-a .day {
+    top: 64px; right: 16px; width: 360px; border-radius: 22px;
+    max-height: calc(100dvh - 80px); overflow-y: auto;
+    box-shadow: -20px 0 60px rgba(0, 0, 0, 0.35);
+    animation: drawer 0.25s ease both;
+  }
+  @keyframes drawer { from { transform: translateX(30px); opacity: 0; } }
+
+  /* ---------- B: popover next to the day ---------- */
+  .variant-b .day {
+    width: 330px; border-radius: 20px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+    animation: pop 0.18s ease both;
+  }
+  @keyframes pop { from { transform: translateY(6px) scale(0.97); opacity: 0; } }
+
+  /* ---------- phones: bottom sheet in both ---------- */
+  @media (max-width: 720px) {
+    .variant-a .day, .variant-b .day {
+      left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto;
+      max-height: 78dvh; overflow-y: auto;
+      border-radius: 24px 24px 0 0; border-bottom: 0;
+      box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.4);
+      animation: sheet 0.25s ease both;
+      padding-bottom: max(18px, env(safe-area-inset-bottom));
+    }
+    .day-grab { display: block; width: 40px; height: 4px; border-radius: 99px; background: var(--line); margin: -6px auto 0; }
+    .day-actions small { display: none; }
+    .day-actions .primary { flex: 1; padding-block: 0.7rem; }
+    /* room to scroll late-month days above the sheet */
+    body.sheet-open main { padding-bottom: 80dvh; }
+  }
+  .day-grab { display: none; }
+  @keyframes sheet { from { transform: translateY(40px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .day { animation: none !important; } }
+
+  /* ---------- prototype controls ---------- */
+  .proto {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30;
+    display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 16px;
+    border: 1px dashed var(--muted); background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(8px); font-size: 0.75rem; color: var(--muted);
+  }
+  .proto button { font-size: 0.75rem; padding: 4px 10px; }
+  .proto button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--raised); }
+  .day:not([hidden]) ~ .proto { display: none; }
+  main { padding-bottom: 6rem; }
+</style>
+</head>
+<body class="variant-a">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <h1>nano habits</h1>
+    </div>
+    <div class="top-actions"><button class="primary" type="button">check in today</button></div>
+  </header>
+
+  <main>
+    <p class="tagline">tap any day.</p>
+    <section class="grid-wrap">
+      <div id="grid" class="grid" aria-label="Your year"></div>
+    </section>
+  </main>
+
+  <section class="day" id="day" role="dialog" aria-labelledby="day-big" hidden></section>
+
+  <div class="proto" role="group" aria-label="Prototype controls">
+    <span>day view</span>
+    <button type="button" data-variant="a">A · drawer</button>
+    <button type="button" data-variant="b">B · popover</button>
+  </div>
+
+<script type="module">
+  import { QUESTIONS, HABITS } from '../js/questions.js';
+  import { lensById } from '../js/lenses.js';
+  import { ribbonSegments } from '../js/ribbons.js';
+  import { gridArea, dayLabel } from '../js/grid-layout.js';
+  import { iconSvg } from '../js/icons.js';
+  import { sleepWord } from '../js/checkin-model.js';
+  import { getAll } from '../js/storage.js';
+  import { MONTH_NAMES, toKey, todayKey, addDays, daysInMonth, formatLong, formatShort } from '../js/dates.js';
+
+  const entries = await getAll();
+  // Prototype only: the sample year has no notes, so borrow a few to show how they look.
+  const NOTES = ['long walk after work, felt lighter', 'pizza night with the roommates', 'deadline day. survived.',
+    'rain all day, read a whole book', 'called mom, good talk', 'tried the new climbing gym'];
+  Object.keys(entries).forEach((k, i) => { if (i % 5 === 2) entries[k] = { ...entries[k], note: NOTES[i % NOTES.length] }; });
+
+  const mood = lensById('mood');
+  const wide = matchMedia('(min-width: 721px)');
+  const today = todayKey();
+  const year = Number(today.slice(0, 4));
+  const state = { variant: location.hash === '#b' ? 'b' : 'a', day: null };
+  const dayBox = document.getElementById('day');
+  const byId = Object.fromEntries(QUESTIONS.map((q) => [q.id, q]));
+
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+  const button = (cls, text, onClick, label) => {
+    const b = el('button', cls, text);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    if (label) b.setAttribute('aria-label', label);
+    return b;
+  };
+
+  /* ---------- grid ---------- */
+
+  function renderGrid() {
+    const place = (n, m, d, span = 1) => { Object.assign(n.style, gridArea(m, d, span, wide.matches)); return n; };
+    const grid = document.getElementById('grid');
+    grid.classList.toggle('sideways', wide.matches);
+    const frag = document.createDocumentFragment();
+    MONTH_NAMES.forEach((name, i) => {
+      const s = name.slice(0, 3).toLowerCase();
+      frag.append(place(el('div', 'month', wide.matches ? s : s[0]), i, 0));
+    });
+    for (let d = 1; d <= 31; d++) frag.append(place(el('div', 'daynum', dayLabel(d)), -1, d));
+    for (let m = 0; m < 12; m++) {
+      const keys = [];
+      for (let d = 1; d <= daysInMonth(year, m); d++) keys.push(toKey(year, m, d));
+      const looks = keys.map((k) => (k > today ? { kind: 'future' } : entries[k] ? (mood.look(entries[k]) ?? { kind: 'logged' }) : { kind: 'empty' }));
+      for (const seg of ribbonSegments(looks)) {
+        const rb = place(el('div', `ribbon ${seg.kind}`), m, seg.start + 1, seg.length);
+        if (seg.color) rb.style.setProperty('--c', seg.color);
+        frag.append(rb);
+      }
+      keys.forEach((key, i) => {
+        const cell = place(el('button', 'cell'), m, i + 1);
+        cell.type = 'button';
+        cell.dataset.date = key;
+        cell.disabled = key > today;
+        if (key === today) cell.classList.add('today');
+        cell.setAttribute('aria-label', formatShort(key));
+        frag.append(cell);
+      });
+    }
+    grid.replaceChildren(frag);
+    if (state.day) select(state.day);
+  }
+
+  document.getElementById('grid').addEventListener('click', (e) => {
+    const cell = e.target.closest('.cell[data-date]');
+    if (!cell || cell.disabled) return;
+    if (state.day === cell.dataset.date) close();
+    else open(cell.dataset.date);
+  });
+
+  /* ---------- the day ---------- */
+
+  function moodRun(key) {
+    const m = entries[key]?.mood;
+    if (!m) return 0;
+    let n = 0;
+    for (let d = key; entries[d]?.mood === m; d = addDays(d, -1)) n++;
+    return n;
+  }
+  const ordinal = (n) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+
+  function drawDay(key) {
+    const a = entries[key];
+    const m = a?.mood ? byId.mood.options.find((o) => o.value === a.mood) : null;
+    dayBox.style.setProperty('--c', m ? `var(--m${m.value})` : 'var(--muted)');
+
+    const top = el('div', 'day-top');
+    const [weekday] = formatLong(key).split(',');
+    top.append(
+      el('div', 'day-date', `${weekday.toLowerCase()} · ${formatShort(key).toLowerCase()}`),
+      button('ghost', '‹', () => step(-1), 'Previous day'),
+      button('ghost', '›', () => step(1), 'Next day'),
+      button('ghost', '×', close, 'Close'),
+    );
+    top.querySelectorAll('button')[1].disabled = addDays(key, 1) > today;
+
+    const big = el('h2', 'day-big');
+    big.id = 'day-big';
+    const parts = [el('div', 'day-grab'), top, big];
+
+    if (!a) {
+      big.textContent = key === today ? "today's still open." : 'no check-in.';
+      parts.push(el('p', 'day-empty', key === today
+        ? 'a minute, ten small questions.'
+        : 'missed days happen. you can still fill this one in from memory.'));
+    } else {
+      if (m) big.append('a ', el('span', '', m.label), ' day.');
+      else big.textContent = 'day noted.';
+      const run = moodRun(key);
+      if (run >= 2) {
+        const p = el('p', 'day-run');
+        p.append(el('b', '', `${ordinal(run)} ${m.label} day`), ' in a row');
+        parts.push(p);
+      }
+
+      const facts = el('div', 'day-facts');
+      const energy = el('div', 'fact');
+      const eRow = el('span');
+      if (a.energy) {
+        const bat = el('span', 'battery');
+        bat.style.setProperty('--e', `var(--e${a.energy})`);
+        for (let i = 1; i <= 5; i++) bat.append(el('i', i <= a.energy ? 'f' : ''));
+        eRow.append(bat, byId.energy.options.find((o) => o.value === a.energy).label);
+      } else eRow.append(el('span', 'muted', '—'));
+      energy.append(el('small', '', 'energy'), eRow);
+
+      const sleep = el('div', 'fact');
+      const sRow = el('span');
+      if (typeof a.sleepHours === 'number') {
+        const moon = el('i', 'moon');
+        moon.style.setProperty('--z', lensById('sleep').look(a).color);
+        sRow.append(moon, `${a.sleepHours}h`, el('span', 'muted', sleepWord(a.sleepHours)));
+      } else sRow.append(el('span', 'muted', '—'));
+      sleep.append(el('small', '', 'sleep'), sRow);
+      facts.append(energy, sleep);
+      parts.push(facts);
+
+      const habits = el('div', 'day-habits');
+      for (const q of HABITS) {
+        const v = a[q.id];
+        const hb = el('div', `hb ${v === true ? 'yes' : v === false ? 'no' : ''}`);
+        hb.style.setProperty('--h', `var(--h-${q.id})`);
+        const orb = el('span', 'orb');
+        orb.innerHTML = iconSvg(q.id);
+        hb.append(orb, q.habit.toLowerCase().replace('proper ', '').replace('woke on time', 'woke'));
+        hb.setAttribute('aria-label', `${q.habit}: ${v === true ? 'yes' : v === false ? 'no' : 'not answered'}`);
+        habits.append(hb);
+      }
+      parts.push(habits);
+      if (a.note) parts.push(el('p', 'day-note', a.note));
+    }
+
+    const actions = el('div', 'day-actions');
+    actions.append(
+      el('small', '', '← → days · esc'),
+      button('primary', a ? 'edit this day' : key === today ? 'check in →' : 'fill it in →', () => {
+        alert(`(prototype) the app would open the check-in for ${formatLong(key)}`);
+      }),
+    );
+    parts.push(actions);
+    dayBox.replaceChildren(...parts);
+  }
+
+  function select(key) {
+    document.querySelectorAll('.cell.selected').forEach((c) => c.classList.remove('selected'));
+    document.querySelector(`.cell[data-date="${key}"]`)?.classList.add('selected');
+  }
+
+  function position(key) {
+    dayBox.style.left = dayBox.style.top = '';
+    if (state.variant !== 'b' || !wide.matches) return;
+    const cell = document.querySelector(`.cell[data-date="${key}"]`).getBoundingClientRect();
+    const box = dayBox.getBoundingClientRect();
+    const gap = 12;
+    let top = cell.bottom + gap;
+    if (top + box.height > innerHeight - 8) top = Math.max(8, cell.top - gap - box.height);
+    const left = Math.min(Math.max(8, cell.left + cell.width / 2 - box.width / 2), innerWidth - box.width - 8);
+    dayBox.style.top = `${top}px`;
+    dayBox.style.left = `${left}px`;
+  }
+
+  function open(key) {
+    const opening = dayBox.hidden;
+    state.day = key;
+    drawDay(key);
+    dayBox.hidden = false;
+    if (!opening) dayBox.style.animation = 'none'; // no re-entrance when walking day to day
+    else dayBox.style.animation = '';
+    select(key);
+    position(key);
+    // Phones: keep the chosen day visible above the sheet.
+    document.body.classList.add('sheet-open');
+    if (!wide.matches) {
+      const cell = document.querySelector(`.cell[data-date="${key}"]`).getBoundingClientRect();
+      const sheetTop = innerHeight - dayBox.offsetHeight; // where it ends up, not mid-slide
+      if (cell.bottom > sheetTop - 12) scrollBy({ top: cell.bottom - sheetTop + 40, behavior: 'smooth' });
+    }
+    if (opening) dayBox.querySelector('.day-big').setAttribute('tabindex', '-1');
+  }
+
+  function step(dir) {
+    const next = addDays(state.day, dir);
+    if (next > today || !next.startsWith(String(year))) return;
+    open(next);
+  }
+
+  function close() {
+    const was = state.day;
+    state.day = null;
+    dayBox.hidden = true;
+    document.body.classList.remove('sheet-open');
+    select('');
+    document.querySelector(`.cell[data-date="${was}"]`)?.focus({ preventScroll: true });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (!state.day) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+  });
+  // B closes when you click elsewhere; A stays open while you browse.
+  document.addEventListener('pointerdown', (e) => {
+    if (!state.day || state.variant !== 'b' || !wide.matches) return;
+    if (!dayBox.contains(e.target) && !e.target.closest('.cell')) close();
+  });
+  addEventListener('resize', () => state.day && position(state.day));
+  addEventListener('scroll', () => state.day && position(state.day), { passive: true });
+
+  function setVariant(v) {
+    state.variant = v;
+    document.body.className = `variant-${v}${state.day ? ' sheet-open' : ''}`;
+    document.querySelectorAll('[data-variant]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.variant === v)));
+    history.replaceState(null, '', `#${v}`);
+    if (state.day) open(state.day);
+  }
+  document.querySelectorAll('[data-variant]').forEach((b) => b.addEventListener('click', () => setVariant(b.dataset.variant)));
+  wide.addEventListener('change', renderGrid);
+  setVariant(state.variant);
+  renderGrid();
+</script>
+</body>
+</html>
