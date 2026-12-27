@@ -115,7 +115,11 @@ export function legendRows(lens, counts) {
     : { kind: 'fill', color, label, count: counts.get(color) ?? 0 }));
   const logged = counts.get('logged') ?? 0;
   if (logged) rows.push({ kind: 'logged', color: 'var(--logged)', label: 'not answered', count: logged });
-  rows.push({ kind: 'empty', color: 'var(--empty)', label: 'no check-in', count: counts.get('empty') ?? 0 });
+  const empty = counts.get('empty') ?? 0;
+  const before = counts.get('before') ?? 0;
+  // missed days only count once you've started; earlier days are "before you started"
+  if (empty || !before) rows.push({ kind: 'empty', color: 'var(--empty)', label: 'no check-in', count: empty });
+  if (before) rows.push({ kind: 'before', label: 'before you started', count: before });
   if (counts.get('future')) rows.push({ kind: 'future', label: 'not yet' });
   return rows;
 }

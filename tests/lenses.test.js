@@ -105,3 +105,18 @@ test('"not answered" shows only when some days are', () => {
   // a mood color nobody used still shows, with 0
   assert.equal(withIt.find((r) => r.color === 'var(--m1)').count, 0);
 });
+
+test('legend: days before the first check-in get their own row, not "no check-in"', () => {
+  const mood = lensById('mood');
+  const counts = countLooks([
+    { kind: 'before' }, { kind: 'before' }, { kind: 'fill', color: 'var(--m4)' }, { kind: 'future' },
+  ]);
+  const rows = legendRows(mood, counts);
+  const kinds = rows.map((r) => r.kind);
+  assert.ok(!kinds.includes('empty'));
+  assert.deepEqual(rows.find((r) => r.kind === 'before'), { kind: 'before', label: 'before you started', count: 2 });
+  assert.equal(kinds.at(-1), 'future');
+
+  const missed = legendRows(mood, countLooks([{ kind: 'before' }, { kind: 'empty' }]));
+  assert.deepEqual(missed.filter((r) => r.kind !== 'fill' && r.kind !== 'ring').map((r) => r.kind), ['empty', 'before']);
+});

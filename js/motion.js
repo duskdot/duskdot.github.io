@@ -19,12 +19,15 @@ export function waveDelay(month, day, sideways, total) {
 /**
  * Which motion a grid redraw gets:
  *  - 'reveal' the first time the grid is drawn
- *  - 'pop' when today just got its first answers (today's dot was empty)
+ *  - 'pop' when today just got its first answers (today's dot was empty, or
+ *    "before you started" on the very first check-in)
  *  - otherwise whatever the caller asked for ('wave' for a lens or year switch), or 'none'
  */
 export function gridMotion({ first, todayBefore, todayAfter, requested = 'none' }) {
   if (first) return 'reveal';
-  if (todayBefore === 'empty' && todayAfter && todayAfter !== 'empty' && todayAfter !== 'future') return 'pop';
+  const wasBlank = todayBefore === 'empty' || todayBefore === 'before'; // 'before': your very first check-in
+  const isBlank = !todayAfter || ['empty', 'before', 'future'].includes(todayAfter);
+  if (wasBlank && !isBlank) return 'pop';
   return requested;
 }
 
