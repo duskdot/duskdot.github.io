@@ -524,6 +524,59 @@ main {
   .st-cards { display: grid; }
 }
 
+/* ---------- coming back: home screen and a daily reminder (js/coming-back.js) ---------- */
+
+.keep-sheet {
+  position: fixed; z-index: 12; left: 50%; bottom: 16px;
+  width: min(420px, calc(100vw - 20px));
+  display: grid; gap: 8px; padding: 20px 20px 18px;
+  border-radius: 24px; background: var(--surface); border: 1px solid var(--line);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, calc(100% + 24px)); opacity: 0;
+  transition: transform 0.45s var(--ease-in-place), opacity 0.3s var(--ease-standard);
+}
+.keep-sheet.show { transform: translate(-50%, 0); opacity: 1; }
+:root[data-theme="light"] .keep-sheet { box-shadow: 0 18px 50px rgba(27, 26, 46, 0.18); }
+@media (min-width: 721px) {
+  .keep-sheet { left: auto; right: 24px; bottom: 24px; transform: translateY(calc(100% + 32px)); }
+  .keep-sheet.show { transform: none; }
+}
+.keep-sheet h3 { margin: 0; padding-right: 36px; font-size: 1.1rem; letter-spacing: -0.01em; }
+.keep-sheet > p { margin: 0 0 4px; color: var(--muted); font-size: 0.85rem; font-family: var(--sans); font-variation-settings: "MONO" 0, "CASL" 0.5; }
+.keep-sheet .row { gap: 8px; }
+.keep-sheet .fine { margin: 0; color: var(--muted); font-size: 0.75rem; }
+.keep-sheet .keep-x { position: absolute; top: 12px; right: 12px; } /* beats the phone tap-area rule */
+.keep-sheet .ghost:not(.quiet) { color: var(--ink); }
+.keep-sheet .quiet { color: var(--muted); }
+
+.times { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.times button { font-size: 0.8rem; padding: 6px 12px; color: var(--muted); }
+.times button[aria-pressed="true"] {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.times input {
+  font: inherit; font-size: 0.8rem; color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent); border: 0; border-radius: 999px; padding: 5px 10px;
+}
+
+.steps { list-style: none; margin: 4px 0 0; padding: 12px 14px; display: grid; gap: 10px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.steps li { display: flex; gap: 10px; align-items: center; font-size: 0.84rem; }
+.steps .n { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; font-size: 0.72rem; font-weight: 700; background: var(--accent); color: var(--accent-ink); }
+/* iPhone Safari: share is below the page, so point there */
+.keep-sheet:has(.keep-arrow) { bottom: 44px; } /* room for the arrow, just above safari's bar */
+.keep-arrow { position: absolute; bottom: -38px; color: var(--accent); animation: keep-bob 1.2s var(--ease-standard) infinite alternate; }
+.keep-arrow .ui-ico { width: 26px; height: 26px; }
+.keep-arrow.at-center { left: calc(50% - 13px); }
+.keep-arrow.at-right { right: 18px; }
+@keyframes keep-bob { to { translate: 0 6px; } }
+@media (prefers-reduced-motion: reduce) { .keep-sheet { transition: none; } .keep-arrow { animation: none; } }
+
+.data .keep-row { margin-top: 0.6rem; gap: 4px; }
+.data .keep-row button { color: var(--muted); font-size: 0.8rem; }
+.data .keep-row button:hover { color: var(--ink); }
+
 /* ---------- data section ---------- */
 
 /* A dotted line (the grid's dots) instead of a rule */
@@ -966,9 +1019,9 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 1rem; }
   html:has(body.docked) { scroll-padding-bottom: 7rem; }
 
   /* Small buttons keep their look but catch taps in a 44px area around them. */
-  .brand, button.icon, .top-actions button, .data .row button, label.button, .chip, .hello-actions button,
+  .brand, .keep-sheet button, button.icon, .top-actions button, .data .row button, label.button, .chip, .hello-actions button,
   .ck-foot button, .ck-presets button, .ck-close, .toast .t-undo { position: relative; }
-  :where(.brand, button.icon, .top-actions button, .data .row button, label.button, .chip, .hello-actions button,
+  :where(.brand, .keep-sheet button, button.icon, .top-actions button, .data .row button, label.button, .chip, .hello-actions button,
   .ck-foot button, .ck-presets button, .ck-close, .toast .t-undo)::before { /* :where: easy to override below */
     content: ""; position: absolute; left: 50%; top: 50%;
     width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);

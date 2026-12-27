@@ -8,6 +8,9 @@ import { saveWords, dayDots, missedDay, monthEcho } from './feedback.js';
 import {
   copyName, pageCopy, toCsv, readCopy, compareCopy, sinceCopy, copyStatus, nudgeDue, nudgeWords,
 } from './backup.js';
+import {
+  TIMES, niceTime, shouldOffer, installWay, iosSteps, isAndroid, reminderIcs, googleCalendarUrl,
+} from './coming-back.js';
 import { ribbonSegments } from './ribbons.js';
 import { createCheckin } from './checkin.js';
 import { createDayView } from './day-view.js';
@@ -752,6 +755,7 @@ function streaksBefore(date) {
 const shortDate = (key) => formatShort(key).toLowerCase();
 
 function openCheckin(date) {
+  closeKeep({ restore: false });
   checkin.open({
     date,
     answers: state.entries[date],
@@ -771,7 +775,11 @@ function openCheckin(date) {
       render('none', { pop: !before[date] || words.ring ? date : null, ring: words.ring });
       // Android only: one short tick. Chrome refuses (and logs) without a tap first.
       if (!reducedMotion.matches && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(12);
-      toast(words.text, { dots: words.dots });
+      // The very first check-in: after the new dot arrives, ask once about coming back.
+      if (shouldOffer({ beforeCount: Object.keys(before).length, afterCount: checkinCount(), offered: store.getPrefs().keepOffered })) {
+        store.setPrefs({ keepOffered: true });
+        setTimeout(() => openKeep({ first: true }), 700);
+      } else toast(words.text, { dots: words.dots });
       return true;
     },
     // No "are you sure?": the day empties, and undo waits in the toast.
@@ -837,6 +845,8 @@ function renderData() {
   dot.setAttribute('aria-hidden', 'true');
   $('#copy-state').replaceChildren(dot, el('span', '', status.text), ...(status.sub ? [el('small', '', status.sub)] : []));
 
+  renderKeepRow();
+
   const safe = $('#keep-safe');
   if (forgetfulSafari() && checkinCount() > 0) {
     const box = el('p', 'keep-safe');
@@ -857,6 +867,175 @@ function forgetfulSafari() {
 // quiet yes or no). Worth asking once there's something to keep.
 function askToKeep() {
   navigator.storage?.persisted?.().then((kept) => { if (!kept) navigator.storage.persist?.(); }).catch(() => {});
+}
+
+/* ---------------- coming back (see js/coming-back.js, design/reminder.html) ---------------- */
+
+// The browser's own install prompt (Chrome, Edge, Android), kept for when you ask.
+const install = { prompt: null, done: false };
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); // no browser bar of its own: nano habits asks at a better moment
+  install.prompt = e;
+  if (document.documentElement.dataset.ready === 'yes') renderKeepRow();
+});
+addEventListener('appinstalled', () => {
+  install.prompt = null;
+  install.done = true;
+  if (document.documentElement.dataset.ready === 'yes') renderKeepRow();
+});
+
+const touchMac = () => navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+const homeWay = () => (install.done ? 'installed' : installWay({
+  standalone: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+  canPrompt: Boolean(install.prompt),
+  ua: navigator.userAgent,
+  touchMac: touchMac(),
+}));
+
+function iconButton(className, icon, text, onClick) {
+  const b = textButton(className, '', onClick);
+  b.innerHTML = uiIcon(icon);
+  b.append(text);
+  return b;
+}
+
+async function promptInstall() {
+  const ask = install.prompt;
+  if (!ask) return false;
+  install.prompt = null;
+  ask.prompt();
+  const { outcome } = await ask.userChoice;
+  if (outcome === 'accepted') install.done = true;
+  renderKeepRow();
+  return outcome === 'accepted';
+}
+
+// In the data section, for later: the same two ways to come back.
+function renderKeepRow() {
+  const way = homeWay();
+  const row = $('#keep-row');
+  const items = [];
+  if (way === 'prompt') items.push(iconButton('ghost', 'home', 'add to home screen', promptInstall));
+  if (way === 'ios') items.push(iconButton('ghost', 'home', 'add to home screen', () => openKeep({ show: 'ios' })));
+  items.push(iconButton('ghost', 'bell', 'daily reminder', () => openKeep({ show: 'time' })));
+  row.replaceChildren(...items);
+}
+
+// A small sheet: once after the first check-in, or from the data section.
+const keep = { first: false, show: null, time: '20:00', done: null, back: null, timer: 0 };
+
+function openKeep({ first = false, show = null } = {}) {
+  const sheet = $('#keep');
+  clearTimeout(keep.timer);
+  Object.assign(keep, { first, show, done: null, time: store.getPrefs().reminderAt ?? keep.time });
+  if (sheet.hidden) keep.back = document.activeElement;
+  drawKeep();
+  sheet.hidden = false;
+  void sheet.offsetWidth; // start the slide from below
+  sheet.classList.add('show');
+  sheet.querySelector('.primary, button:not(.keep-x)')?.focus({ preventScroll: true });
+}
+
+function closeKeep({ restore = true } = {}) {
+  const sheet = $('#keep');
+  clearTimeout(keep.timer);
+  if (sheet.hidden) return;
+  const hadFocus = sheet.contains(document.activeElement);
+  sheet.classList.remove('show');
+  setTimeout(() => { if (!sheet.classList.contains('show')) { sheet.hidden = true; sheet.replaceChildren(); } }, reducedMotion.matches ? 0 : 320);
+  if (hadFocus && restore && keep.back?.isConnected && keep.back !== document.body) keep.back.focus({ preventScroll: true });
+}
+
+function keepDone(headline, sub) {
+  keep.done = { headline, sub };
+  drawKeep();
+  $('#keep .keep-x').focus({ preventScroll: true });
+  keep.timer = setTimeout(() => closeKeep(), 4000);
+}
+
+function drawKeep() {
+  const sheet = $('#keep');
+  const way = homeWay();
+  const close = iconButton('icon keep-x', 'close', '', () => closeKeep());
+  close.setAttribute('aria-label', keep.done ? 'Close' : 'Not now');
+  close.title = close.getAttribute('aria-label');
+  const h = el('h3', '', keep.done?.headline ?? (keep.first ? 'first dot. see you tomorrow?' : 'keep it close'));
+  h.id = 'keep-h';
+  if (keep.done) {
+    sheet.replaceChildren(close, h, el('p', '', keep.done.sub));
+    return;
+  }
+  const canInstall = way === 'prompt' || way === 'ios';
+  const sub = canInstall
+    ? "keep nano habits on your home screen and tomorrow's one tap away."
+    : 'want a nudge each day? it goes in your own calendar.';
+  const toggle = (what) => () => { keep.show = keep.show === what ? null : what; drawKeep(); };
+
+  const row = el('div', 'row');
+  if (way === 'prompt') {
+    row.append(iconButton('primary', 'home', 'add to home screen', async () => {
+      if (await promptInstall()) keepDone('on your home screen.', 'see you tomorrow.');
+      else drawKeep();
+    }));
+  }
+  if (way === 'ios') row.append(iconButton('primary', 'home', 'add to home screen', toggle('ios')));
+  row.append(iconButton(canInstall ? 'ghost' : 'primary', 'bell', canInstall ? 'or a daily reminder' : 'remind me daily', toggle('time')));
+  sheet.replaceChildren(close, h, el('p', '', sub), row);
+
+  if (keep.show === 'ios' && way === 'ios') {
+    const { steps, at } = iosSteps(navigator.userAgent, touchMac());
+    const list = el('ol', 'steps');
+    steps.forEach((text, i) => {
+      const li = el('li');
+      li.append(el('span', 'n', String(i + 1)), el('span', '', text));
+      list.append(li);
+    });
+    sheet.append(list);
+    if (at) {
+      const arrow = el('div', `keep-arrow at-${at}`);
+      arrow.innerHTML = uiIcon('arrowDown');
+      arrow.setAttribute('aria-hidden', 'true');
+      sheet.append(arrow);
+    }
+  }
+
+  if (keep.show === 'time') {
+    const times = el('div', 'times');
+    times.setAttribute('role', 'group');
+    times.setAttribute('aria-label', 'When');
+    for (const [label, value] of TIMES) {
+      const b = textButton('', `${label} · ${niceTime(value)}`, () => { keep.time = value; drawKeep(); $(`#keep .times button[data-t="${value}"]`)?.focus(); });
+      b.dataset.t = value;
+      b.setAttribute('aria-pressed', String(keep.time === value));
+      times.append(b);
+    }
+    const other = el('input');
+    other.type = 'time';
+    other.value = keep.time;
+    other.setAttribute('aria-label', 'Another time');
+    other.addEventListener('change', () => { if (other.value) { keep.time = other.value; drawKeep(); $('#keep input[type="time"]')?.focus(); } });
+    times.append(other);
+
+    const android = isAndroid(navigator.userAgent);
+    const go = el('div', 'row');
+    go.append(textButton('primary', 'add to my calendar', () => addReminder(android)));
+    if (!android) go.append(textButton('ghost quiet', 'google calendar instead', () => addReminder(true)));
+    sheet.append(times, go, el('p', 'fine', 'a repeating event in your own calendar app. nano habits never sees it.'));
+  }
+}
+
+function addReminder(google) {
+  const url = location.origin + location.pathname;
+  const { time } = keep;
+  store.setPrefs({ reminderAt: time });
+  if (google) {
+    window.open(googleCalendarUrl({ time, url, today: todayKey() }), '_blank', 'noopener');
+    keepDone('almost there.', `check it says ${niceTime(time)} every day, then save it in google calendar.`);
+    return;
+  }
+  const uid = crypto.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  download(new Blob([reminderIcs({ time, url, today: todayKey(), now: new Date(), uid })], { type: 'text/calendar' }), 'nano-habits-reminder.ics');
+  keepDone('calendar file saved.', `open it to add ${niceTime(time)}, every day.`);
 }
 
 function download(blob, name) {
@@ -1218,6 +1397,7 @@ function setupThemeToggle() {
     btn.innerHTML = uiIcon(light ? 'moon' : 'sun');
     btn.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
     btn.title = btn.getAttribute('aria-label');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f5f4fb' : '#0e0f1a');
   };
   btn.addEventListener('click', () => {
     const light = document.documentElement.dataset.theme !== 'light';
@@ -1247,6 +1427,7 @@ async function init() {
   $('#grid').addEventListener('click', (e) => {
     const cell = e.target.closest('.cell[data-date]');
     if (!cell || cell.disabled) return;
+    closeKeep({ restore: false });
     if (dayView.current === cell.dataset.date) dayView.close();
     else dayView.open(cell.dataset.date); // focus moves into it; Esc brings it back here
   });
@@ -1274,6 +1455,11 @@ async function init() {
     openCopy(file);
   });
   setupDrop();
+  $('#keep').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeKeep(); } });
+  // Offline: only the built site (GitHub Pages) has a service worker; the dev server never caches.
+  if (document.documentElement.dataset.sw === 'on' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 
   state.entries = await store.getAll();
   const today = todayKey();
