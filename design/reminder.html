@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano Habits · Coming back</title>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  /* Prototype only: made-up data, nothing saved.
+     After the first check-in (never on the first visit), once:
+       - "keep it on your home screen": the browser's own install prompt where there is one
+         (android, chrome/edge on laptops); a three-step how-to on iphone safari;
+         nothing to ask if it's already opened from the home screen
+       - a quieter "or a daily reminder": pick a time, get a calendar event that repeats daily
+       - "not now" puts it away; the data section keeps both, for later
+     A · in the line above the grid    B · a small sheet that comes up after saving */
+
+  .hello, .hello * { animation: none !important; }
+  .mini { display: grid; grid-template-columns: 34px repeat(31, 1fr); gap: 4px 3px; align-items: center; margin-top: 1.4rem; }
+  .mini b { font-size: 0.68rem; color: var(--muted); font-weight: 600; }
+  .mini .ribbon { height: 14px; }
+  .mini .ribbon.today { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink); }
+
+  /* the offer */
+  .keep { display: grid; gap: 10px; margin-top: 12px; max-width: 520px; }
+  .keep .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .keep .ui-ico { width: 16px; height: 16px; }
+  .times { display: flex; flex-wrap: wrap; gap: 6px; }
+  .times button { font-size: 0.8rem; padding: 6px 12px; color: var(--muted); }
+  .times button[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+  .times input { font: inherit; font-size: 0.8rem; color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); border: 0; border-radius: 999px; padding: 5px 10px; }
+  .fine { color: var(--muted); font-size: 0.76rem; margin: 0; }
+
+  /* iphone how-to */
+  .steps { list-style: none; margin: 0; padding: 12px 14px; display: grid; gap: 10px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+  .steps li { display: flex; gap: 10px; align-items: center; font-size: 0.84rem; }
+  .steps .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 0.72rem; font-weight: 700; background: var(--accent); color: var(--accent-ink); flex: none; }
+  .steps svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -4px; }
+
+  /* B · the sheet */
+  .sheet {
+    position: fixed; z-index: 15; left: 50%; bottom: 16px; width: min(420px, calc(100vw - 20px));
+    translate: -50% 0; padding: 18px 18px 16px; border-radius: 24px; background: var(--surface); border: 1px solid var(--line);
+    box-shadow: 0 20px 60px rgba(0,0,0,.35); display: grid; gap: 8px;
+    transition: transform .45s var(--ease-in-place), opacity .3s;
+  }
+  .sheet[hidden] { display: grid !important; transform: translateY(130%); opacity: 0; pointer-events: none; }
+  .sheet h3 { margin: 0; font-size: 1.05rem; }
+  .sheet .x { position: absolute; top: 10px; right: 10px; }
+  @media (min-width: 721px) { .sheet { left: auto; right: 24px; translate: none; } }
+
+  /* fake browser install prompt */
+  .native { position: fixed; z-index: 30; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); }
+  .native > div { background: #fff; color: #222; font-family: system-ui, sans-serif; border-radius: 14px; padding: 18px; width: 300px; display: grid; gap: 12px; font-size: 14px; }
+  .native .r { display: flex; justify-content: flex-end; gap: 8px; }
+  .native button { font-family: system-ui; color: #1a5fd0; background: none; }
+
+  .pick { position: fixed; left: 12px; top: 64px; z-index: 20; display: grid; gap: 8px; padding: 12px 14px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 14px 40px rgba(0,0,0,.3); font-size: 0.76rem; width: 210px; }
+  .pick .r { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+  .pick .r > span { color: var(--muted); width: 100%; }
+  .pick button { padding: 0.3rem 0.6rem; font-size: 0.74rem; }
+  .pick button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+  @media (max-width: 720px) { .pick { top: auto; bottom: 12px; left: 12px; width: auto; right: 12px; } .pick .r > span { width: auto; } }
+  main { padding-top: 1.4rem; }
+  @media (min-width: 1000px) { main { padding-left: 250px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#"><span class="logo" aria-hidden="true"></span><h1><b>nano</b> <span>habits</span></h1></a>
+  <div class="top-actions"><button class="icon" type="button" id="theme" aria-label="Switch theme">◐</button><button class="primary" type="button" id="save">save today</button></div>
+</header>
+
+<main>
+  <section class="hello" id="hello"></section>
+  <div class="mini" id="mini"></div>
+</main>
+
+<div class="sheet" id="sheet" hidden role="dialog" aria-label="Keep it close"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<div class="pick">
+  <div class="r"><span>where</span><button data-v="A">A · above the grid</button><button data-v="B">B · sheet after saving</button></div>
+  <div class="r"><span>device</span><button data-d="chrome">android / chrome</button><button data-d="iphone">iphone safari</button><button data-d="installed">on home screen</button></div>
+  <div class="r"><span>&nbsp;</span><button id="again">first check-in again</button></div>
+</div>
+
+<script>
+  const $ = (s) => document.querySelector(s);
+  const S = { v: 'A', d: 'chrome', saved: false, open: null, time: '20:00', done: null };
+  const svg = (p) => `<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+  const ICON = {
+    home: svg('<path d="M3 11 12 4l9 7"/><path d="M5 10v9h14v-9"/>'),
+    bell: svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
+    share: '<svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></svg>',
+    plus: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+  };
+  const TIMES = [['morning', '08:00'], ['lunch', '12:30'], ['evening', '20:00'], ['before bed', '22:00']];
+  const nice = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'am' : 'pm'}`; };
+
+  function offer() {
+    const box = document.createElement('div'); box.className = 'keep';
+    if (S.done) { box.innerHTML = `<p class="fine">${S.done}</p>`; return box; }
+    const row = document.createElement('div'); row.className = 'row';
+    const btn = (cls, html, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = html; b.onclick = fn; return b; };
+    if (S.d !== 'installed') row.append(btn('primary', `${ICON.home} add to home screen`, install));
+    row.append(btn(S.d === 'installed' ? 'primary' : 'ghost', `${ICON.bell} ${S.d === 'installed' ? 'remind me daily' : 'or a daily reminder'}`, () => { S.open = S.open === 'time' ? null : 'time'; draw(); }));
+    row.append(btn('ghost quiet', 'not now', () => { S.done = 'ok. both live in the data section if you change your mind.'; draw(); setTimeout(() => { S.saved = false; S.done = null; draw(); }, 2200); }));
+    box.append(row);
+
+    if (S.open === 'ios') {
+      const ol = document.createElement('ol'); ol.className = 'steps';
+      ol.innerHTML = `<li><span class="n">1</span><span>tap ${ICON.share} share at the bottom of safari</span></li>
+        <li><span class="n">2</span><span>scroll and tap ${ICON.plus} add to home screen</span></li>
+        <li><span class="n">3</span><span>tap add. it opens like an app, and safari won't clear your days.</span></li>`;
+      box.append(ol);
+    }
+    if (S.open === 'time') {
+      const t = document.createElement('div'); t.className = 'times';
+      for (const [label, val] of TIMES) {
+        const b = btn('', `${label} · ${nice(val)}`, () => { S.time = val; draw(); });
+        b.setAttribute('aria-pressed', String(S.time === val)); t.append(b);
+      }
+      const inp = document.createElement('input'); inp.type = 'time'; inp.value = S.time; inp.setAttribute('aria-label', 'another time');
+      inp.onchange = () => { S.time = inp.value; draw(); };
+      t.append(inp);
+      const go = document.createElement('div'); go.className = 'row';
+      go.append(btn('primary', 'add to my calendar', () => { toast(`calendar file saved. open it to add ${nice(S.time)} every day.`); S.done = `reminder at ${nice(S.time)}, every day, in your calendar.`; draw(); }));
+      box.append(t, go, Object.assign(document.createElement('p'), { className: 'fine', textContent: 'a repeating event in your own calendar app. nano habits never sees it.' }));
+    }
+    return box;
+  }
+
+  function install() {
+    if (S.d === 'iphone') { S.open = S.open === 'ios' ? null : 'ios'; draw(); return; }
+    const n = document.createElement('div'); n.className = 'native';
+    n.innerHTML = '<div><b>Install app?</b><span>nano habits · sandeshjit.github.io</span><div class="r"><button id="n-no">Cancel</button><button id="n-yes">Install</button></div></div>';
+    document.body.append(n);
+    n.querySelector('#n-no').onclick = () => n.remove();
+    n.querySelector('#n-yes').onclick = () => { n.remove(); S.done = 'on your home screen. see you tomorrow.'; draw(); };
+  }
+
+  function draw() {
+    const h = $('#hello');
+    if (!S.saved) {
+      h.innerHTML = `<h2>your year, <em>one dot</em> a day.</h2><p>answer a few quick questions and today gets a color. tap "save today" up top to pretend.</p>`;
+      $('#sheet').hidden = true; return;
+    }
+    const title = S.d === 'installed' ? 'one dot down. see you tomorrow.' : 'one dot down. see you tomorrow.';
+    const sub = S.d === 'installed' ? 'want a nudge each day?' : "keep it on your home screen and tomorrow's one tap away.";
+    if (S.v === 'A') {
+      h.innerHTML = `<h2>${title}</h2><p>${sub}</p>`; h.append(offer()); $('#sheet').hidden = true;
+    } else {
+      h.innerHTML = `<h2>${title}</h2><p>come back each day and the year fills in.</p>`;
+      const sh = $('#sheet');
+      sh.innerHTML = `<h3>see you tomorrow?</h3><p class="fine" style="font-size:.84rem">${sub}</p>`;
+      const x = document.createElement('button'); x.className = 'icon x'; x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.textContent = '×';
+      x.onclick = () => { sh.hidden = true; };
+      sh.append(x, offer());
+      sh.hidden = !!S.done && S.done.startsWith('ok');
+      if (S.done && !S.done.startsWith('ok')) setTimeout(() => { if (S.v === 'B') sh.hidden = true; }, 2600);
+    }
+    drawMini();
+  }
+
+  let tt;
+  function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 3200); }
+
+  function drawMini() {
+    const mini = $('#mini'); mini.replaceChildren();
+    for (const [m, days] of [['nov', 30], ['dec', 31]]) {
+      const l = document.createElement('b'); l.textContent = m; mini.append(l);
+      for (let d = 1; d <= 31; d++) {
+        const r = document.createElement('i');
+        if (d > days) { mini.append(document.createElement('span')); continue; }
+        r.className = 'ribbon';
+        if (m === 'dec' && d === 27) { r.className = S.saved ? 'ribbon fill today' : 'ribbon today'; r.style.setProperty('--c', 'var(--m4)'); }
+        else if (m === 'dec' && d > 27) { r.className = 'ribbon future'; }
+        else r.style.opacity = '0.4';
+        mini.append(r);
+      }
+    }
+  }
+
+  function mark() {
+    document.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === S.v)));
+    document.querySelectorAll('[data-d]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.d === S.d)));
+  }
+  document.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { S.v = b.dataset.v; S.open = null; S.done = null; mark(); draw(); });
+  document.querySelectorAll('[data-d]').forEach((b) => b.onclick = () => { S.d = b.dataset.d; S.open = null; S.done = null; mark(); draw(); });
+  $('#again').onclick = () => { S.saved = false; S.open = null; S.done = null; draw(); setTimeout(() => { S.saved = true; draw(); toast('first dot. that’s day one.'); }, 500); };
+  $('#save').onclick = () => { S.saved = true; S.done = null; S.open = null; draw(); toast('first dot. that’s day one.'); };
+  $('#theme').onclick = () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'light' ? '' : 'light'; };
+  mark(); draw();
+</script>
+</body>
+</html>
