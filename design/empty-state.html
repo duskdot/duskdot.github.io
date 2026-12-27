@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano Habits · First visit</title>
+<script>
+  try {
+    if (JSON.parse(localStorage.getItem('nano-habits:prefs') || '{}').theme === 'light') {
+      document.documentElement.dataset.theme = 'light';
+    }
+  } catch {}
+</script>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  /* Prototype only: what someone sees before (and just after) their first check-ins.
+     Uses made-up data in memory; your saved data is never read or changed.
+
+     Shared by both options:
+       - no check-in popping up on the very first visit
+       - days before your first check-in are "before you started", not "missed"
+       - lens chips and legend wait until there's something to color
+       - stats wait for 7 check-ins, with a small counter instead of zeros
+     A = a welcome card at the top, with "show an example year"
+     B = no card: a plainer tagline and a label pointing at today's dot */
+
+  /* days before the first check-in: quieter than a missed day */
+  .ribbon.before { background: var(--empty); opacity: 0.4; }
+  .legend i.before { background: var(--empty); box-shadow: none; }
+
+  /* ---------- A: welcome card ---------- */
+  .welcome {
+    display: grid; grid-template-columns: 1fr auto; gap: 18px 28px; align-items: center;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 20px 22px; position: relative; overflow: hidden;
+  }
+  .welcome h2 { font-size: 1.15rem; margin: 0 0 10px; }
+  .welcome ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 0.84rem; color: var(--muted); }
+  .welcome li { display: flex; gap: 10px; align-items: center; }
+  .welcome li i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; box-shadow: var(--glow) var(--c); }
+  .welcome .actions { display: grid; gap: 8px; justify-items: stretch; }
+  .welcome .actions button { white-space: nowrap; }
+  .linkish { background: none; border: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; font-size: 0.8rem; padding: 6px; }
+  .linkish:hover { color: var(--ink); border: 0; }
+
+  .example-bar {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 10px 14px; border-radius: var(--radius); font-size: 0.82rem;
+    border: 1px dashed var(--muted); color: var(--muted);
+  }
+  .example-bar b { color: var(--ink); }
+  .grid.example { opacity: 0.85; }
+
+  /* ---------- B: today label ---------- */
+  .grid-wrap { position: relative; }
+  .today-tag {
+    position: absolute; z-index: 3; pointer-events: none;
+    padding: 6px 10px; border-radius: 10px; font-size: 0.74rem; white-space: nowrap;
+    background: var(--ink); color: var(--bg); font-weight: 600;
+    transform: translate(-50%, calc(-100% - 12px));
+    animation: tag-in 0.4s ease both;
+  }
+  .today-tag::after {
+    content: ""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px;
+    background: var(--ink); transform: translateX(-50%) rotate(45deg); border-radius: 2px;
+  }
+  .cell.today.invite::after { animation: invite 2.2s ease-in-out infinite; }
+  @keyframes invite {
+    0%, 100% { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent); }
+    50% { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent), 0 0 0 9px color-mix(in srgb, var(--accent) 22%, transparent); }
+  }
+  @keyframes tag-in { from { opacity: 0; transform: translate(-50%, calc(-100% - 4px)); } }
+  @media (prefers-reduced-motion: reduce) { .cell.today.invite::after, .today-tag { animation: none; } }
+
+  /* ---------- both: stats counter until 7 check-ins ---------- */
+  .warmup { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; font-size: 0.84rem; }
+  .warmup span { color: var(--muted); }
+  .warmup .seven { display: flex; gap: 6px; }
+  .warmup .seven i { width: 12px; height: 12px; border-radius: 50%; background: var(--empty); }
+  .warmup .seven i.on { background: var(--accent); box-shadow: var(--glow) var(--accent); }
+
+  .note { font-size: 0.78rem; color: var(--muted); min-height: 1.2em; margin: 0; }
+
+  @media (max-width: 720px) {
+    .welcome { grid-template-columns: 1fr; padding: 18px; }
+    .proto .sep { display: none; }
+  }
+
+  /* prototype bar */
+  .proto {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; align-items: center; padding: 8px 12px; border-radius: 16px;
+    border: 1px dashed var(--muted); background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(8px); font-size: 0.72rem; color: var(--muted); width: max-content; max-width: calc(100vw - 20px);
+  }
+  .proto button { font-size: 0.72rem; padding: 4px 9px; }
+  .proto button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--raised); }
+  .proto .sep { width: 1px; height: 16px; background: var(--line); }
+  main { padding-bottom: 7rem; }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <h1>nano habits</h1>
+    </div>
+    <div class="top-actions">
+      <button class="primary" type="button" id="top-btn">check in today</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="intro"></div>
+
+    <section class="toolbar" aria-label="Grid controls">
+      <div class="year-nav">
+        <button class="icon" type="button" aria-label="Previous year" disabled>‹</button>
+        <span id="year-label"></span>
+        <button class="icon" type="button" aria-label="Next year" disabled>›</button>
+      </div>
+    </section>
+
+    <section class="lenses" id="lenses" aria-label="What the colors show">
+      <div class="lens-row">
+        <span>color by</span>
+        <div class="chips"><button class="chip" type="button" aria-checked="true" role="radio">mood</button></div>
+      </div>
+    </section>
+
+    <section class="grid-wrap" id="grid-wrap">
+      <div id="grid" class="grid" aria-label="Your year, one square per day"></div>
+      <div id="legend" class="legend"></div>
+    </section>
+
+    <section id="stats-slot"></section>
+    <p class="note" id="note"></p>
+  </main>
+
+  <div class="proto" role="group" aria-label="Prototype controls">
+    <span>option</span>
+    <button type="button" data-variant="a">A · welcome card</button>
+    <button type="button" data-variant="b">B · point at today</button>
+    <span class="sep"></span>
+    <span>check-ins</span>
+    <button type="button" data-days="0">none</button>
+    <button type="button" data-days="1">1</button>
+    <button type="button" data-days="4">4</button>
+  </div>
+
+<script type="module">
+  import { lensById, countLooks, legendRows } from '../js/lenses.js';
+  import { ribbonSegments } from '../js/ribbons.js';
+  import { gridArea, dayLabel } from '../js/grid-layout.js';
+  import { MONTH_NAMES, toKey, todayKey, addDays, daysInMonth, formatShort } from '../js/dates.js';
+
+  const mood = lensById('mood');
+  const wide = matchMedia('(min-width: 721px)');
+  const today = todayKey();
+  const year = Number(today.slice(0, 4));
+  const thisMonth = Number(today.slice(5, 7)) - 1;
+  const [v0, d0] = location.hash.slice(1).split('-');
+  const state = { variant: v0 === 'b' ? 'b' : 'a', days: Number(d0) || 0, example: false };
+
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  /* ---------- made-up data ---------- */
+
+  // A few check-ins ending today (for the "1" and "4" states).
+  function recent(n) {
+    const out = {};
+    const moods = [4, 3, 4, 5];
+    for (let i = 0; i < n; i++) out[addDays(today, -i)] = { mood: moods[i % moods.length], water: i % 2 === 0 };
+    return out;
+  }
+
+  // A whole example year: mood drifts a little day to day, with a few gaps.
+  function exampleYear() {
+    let seed = 7;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const out = {};
+    let m = 3;
+    for (let k = `${year}-01-01`; k <= today; k = addDays(k, 1)) {
+      if (k !== `${year}-01-01` && rand() < 0.07) continue;
+      // drift, but lean back toward "misty/blooming" so it looks like a normal year
+      if (rand() < 0.35) m = Math.min(5, Math.max(1, m + (rand() < 0.5 + (3.4 - m) * 0.18 ? 1 : -1)));
+      out[k] = { mood: m };
+    }
+    return out;
+  }
+  const EXAMPLE = exampleYear();
+
+  const entries = () => (state.example ? EXAMPLE : recent(state.days));
+
+  /* ---------- grid ---------- */
+
+  function look(key, data, first) {
+    if (key > today) return { kind: 'future' };
+    if (!first || key < first) return { kind: 'before' };
+    const a = data[key];
+    if (!a) return { kind: 'empty' };
+    return mood.look(a) ?? { kind: 'logged' };
+  }
+
+  function renderGrid() {
+    const data = entries();
+    const first = Object.keys(data).sort()[0];
+    const place = (n, m, d, span = 1) => { Object.assign(n.style, gridArea(m, d, span, wide.matches)); return n; };
+    const grid = document.getElementById('grid');
+    grid.classList.toggle('sideways', wide.matches);
+    grid.classList.toggle('example', state.example);
+    const frag = document.createDocumentFragment();
+    MONTH_NAMES.forEach((name, i) => {
+      const s = name.slice(0, 3).toLowerCase();
+      frag.append(place(el('div', `month${i === thisMonth ? ' now' : ''}`, wide.matches ? s : s[0]), i, 0));
+    });
+    for (let d = 1; d <= 31; d++) frag.append(place(el('div', 'daynum', dayLabel(d)), -1, d));
+    const all = [];
+    for (let m = 0; m < 12; m++) {
+      const keys = [];
+      for (let d = 1; d <= daysInMonth(year, m); d++) keys.push(toKey(year, m, d));
+      const looks = keys.map((k) => look(k, data, first));
+      all.push(...looks);
+      for (const seg of ribbonSegments(looks)) {
+        // "before" days stay single dots, like missed ones
+        const rb = place(el('div', `ribbon ${seg.kind}`), m, seg.start + 1, seg.length);
+        if (seg.color) rb.style.setProperty('--c', seg.color);
+        frag.append(rb);
+      }
+      keys.forEach((key, i) => {
+        const cell = place(el('button', 'cell'), m, i + 1);
+        cell.type = 'button';
+        cell.dataset.date = key;
+        cell.disabled = key > today;
+        if (key === today) cell.classList.add('today');
+        if (key === today && !first && state.variant === 'b') cell.classList.add('invite');
+        cell.setAttribute('aria-label', key === today && !first ? 'today: start your first check-in' : formatShort(key));
+        frag.append(cell);
+      });
+    }
+    grid.replaceChildren(frag);
+    document.getElementById('year-label').textContent = year;
+
+    // legend: nothing to explain until there's a first check-in
+    const legend = document.getElementById('legend');
+    legend.hidden = !first;
+    if (first) {
+      const counts = countLooks(all);
+      const rows = legendRows(mood, counts).filter((r) => r.kind !== 'empty' || r.count);
+      if (counts.get('before')) rows.splice(rows.length - (counts.get('future') ? 1 : 0), 0, { kind: 'before', label: 'before you started', count: counts.get('before') });
+      legend.replaceChildren(...rows.map((r) => {
+        const item = el('span');
+        const dot = el('i', r.kind === 'fill' ? '' : r.kind);
+        if (r.color) dot.style.background = r.color;
+        item.append(dot, r.label);
+        if (r.count !== undefined) item.append(el('b', '', String(r.count)));
+        return item;
+      }));
+    }
+    document.getElementById('lenses').hidden = !first;
+    placeTag(first);
+  }
+
+  // B: a small label above today's dot on the very first visit.
+  function placeTag(first) {
+    document.querySelector('.today-tag')?.remove();
+    if (state.variant !== 'b' || first) return;
+    const wrap = document.getElementById('grid-wrap');
+    const cell = document.querySelector('.cell.today');
+    const w = wrap.getBoundingClientRect();
+    const c = cell.getBoundingClientRect();
+    const tag = el('div', 'today-tag', 'today · tap to start');
+    tag.setAttribute('aria-hidden', 'true');
+    // keep the label inside the grid box near the right edge
+    const x = Math.min(c.left + c.width / 2 - w.left, w.width - 70);
+    tag.style.left = `${x}px`;
+    tag.style.top = `${c.top - w.top}px`;
+    wrap.append(tag);
+  }
+
+  /* ---------- top of the page ---------- */
+
+  function intro() {
+    const box = document.getElementById('intro');
+    const none = !state.days && !state.example;
+    if (state.example) {
+      const bar = el('div', 'example-bar');
+      const t = el('span');
+      t.append(el('b', '', 'example year'), ' · made-up data, not yours');
+      const back = el('button', '', 'back to mine');
+      back.type = 'button';
+      back.addEventListener('click', () => { state.example = false; render(); });
+      bar.append(t, back);
+      box.replaceChildren(bar);
+      return;
+    }
+    if (state.variant === 'a' && none) {
+      const card = el('section', 'welcome');
+      card.setAttribute('aria-labelledby', 'welcome-h');
+      const text = el('div');
+      const h = el('h2', '', 'your year, one dot a day.');
+      h.id = 'welcome-h';
+      const ul = el('ul');
+      [
+        ['--m4', 'answer ten quick questions each day. takes about a minute.'],
+        ['--m2', 'your answers color that day. mood, sleep, habits.'],
+        ['--m5', 'it all stays in this browser. no account.'],
+      ].forEach(([c, line]) => {
+        const li = el('li');
+        const dot = el('i');
+        dot.style.setProperty('--c', `var(${c})`);
+        li.append(dot, line);
+        ul.append(li);
+      });
+      text.append(h, ul);
+      const actions = el('div', 'actions');
+      const start = el('button', 'primary', "start today's check-in");
+      start.type = 'button';
+      start.addEventListener('click', fakeCheckin);
+      const ex = el('button', 'linkish', 'show an example year');
+      ex.type = 'button';
+      ex.addEventListener('click', () => { state.example = true; render(); });
+      actions.append(start, ex);
+      card.append(text, actions);
+      box.replaceChildren(card);
+      return;
+    }
+    const line = state.variant === 'b' && none
+      ? 'answer a few questions each day and that day gets a color. it all stays in this browser.'
+      : 'one tiny check-in a day.';
+    box.replaceChildren(el('p', 'tagline', line));
+  }
+
+  function stats() {
+    const slot = document.getElementById('stats-slot');
+    const n = state.example ? 99 : state.days;
+    if (n >= 7) {
+      slot.replaceChildren(el('p', 'tagline', '(the full stats section shows here once you have 7 check-ins)'));
+      return;
+    }
+    const box = el('div', 'warmup');
+    box.append(el('span', '', n ? `stats start after 7 check-ins. ${7 - n} to go.` : 'stats start after 7 check-ins.'));
+    const seven = el('div', 'seven');
+    seven.setAttribute('role', 'img');
+    seven.setAttribute('aria-label', `${n} of 7 check-ins`);
+    for (let i = 0; i < 7; i++) seven.append(el('i', i < n ? 'on' : ''));
+    box.append(seven);
+    slot.replaceChildren(box);
+  }
+
+  function fakeCheckin() {
+    document.getElementById('note').textContent = '(prototype) the check-in opens here. pretending you finished it.';
+    state.days = Math.max(1, state.days);
+    render();
+  }
+
+  function render() {
+    document.querySelectorAll('[data-variant]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.variant === state.variant)));
+    document.querySelectorAll('[data-days]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.days) === state.days && !state.example)));
+    document.getElementById('top-btn').textContent = state.days && !state.example ? 'edit today' : 'check in today';
+    history.replaceState(null, '', `#${state.variant}-${state.days}`);
+    intro();
+    renderGrid();
+    stats();
+  }
+
+  document.getElementById('grid').addEventListener('click', (e) => {
+    const cell = e.target.closest('.cell.today');
+    if (cell && !state.days && !state.example) fakeCheckin();
+  });
+  document.getElementById('top-btn').addEventListener('click', fakeCheckin);
+  document.querySelectorAll('[data-variant]').forEach((b) => b.addEventListener('click', () => {
+    state.variant = b.dataset.variant; state.example = false; render();
+  }));
+  document.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click', () => {
+    state.days = Number(b.dataset.days); state.example = false;
+    document.getElementById('note').textContent = '';
+    render();
+  }));
+  wide.addEventListener('change', renderGrid);
+  addEventListener('resize', () => placeTag(Object.keys(entries()).length > 0));
+  render();
+</script>
+</body>
+</html>
