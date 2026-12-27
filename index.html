@@ -63,21 +63,7 @@
     </section>
   </main>
 
-  <dialog id="checkin" aria-labelledby="checkin-date">
-    <form id="checkin-form" novalidate>
-      <header>
-        <p id="checkin-eyebrow" class="eyebrow">daily check-in</p>
-        <h2 id="checkin-date"></h2>
-      </header>
-      <div id="questions" class="questions"></div>
-      <footer>
-        <button id="delete-btn" class="ghost danger" type="button">clear day</button>
-        <span class="spacer"></span>
-        <button id="cancel-btn" type="button">cancel</button>
-        <button class="primary" type="submit">save →</button>
-      </footer>
-    </form>
-  </dialog>
+  <dialog id="checkin" class="checkin" aria-label="Daily check-in"></dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
