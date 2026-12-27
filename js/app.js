@@ -336,13 +336,31 @@ function renderStats() {
     moodMixBox(year),
   );
 
-  $('#stats').replaceChildren(
+  const box = $('#stats');
+  box.replaceChildren(
     top,
     patternsBox(year),
     el('h2', '', 'habits'),
     habitRows(stats, nowMonth),
     habitCards(stats, nowMonth),
   );
+  if (!statsCounted) animateStatsIn(box);
+}
+
+// First draw only: the section rises in after the grid, and its numbers count up.
+let statsCounted = false;
+function animateStatsIn(box) {
+  statsCounted = true;
+  box.classList.add('enter');
+  setTimeout(() => box.classList.remove('enter'), 800);
+  box.querySelectorAll('.st-value').forEach((v) => {
+    const n = v.firstChild;
+    if (n?.nodeType === Node.TEXT_NODE && /^\d+$/.test(n.textContent)) countUp(n, Number(n.textContent));
+  });
+  box.querySelectorAll('.st-rate').forEach((r) => {
+    const m = r.textContent.match(/^(\d+)%$/);
+    if (m) countUp(r, Number(m[1]), '%', 900);
+  });
 }
 
 function renderCheckinButton() {

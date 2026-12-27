@@ -330,6 +330,8 @@ main {
 /* ---------- stats (see design/stats.html): rows on laptops, stacked cards on phones ---------- */
 
 .stats { display: grid; gap: 0.75rem; }
+.stats.enter { animation: rise 0.45s var(--ease-in-place) 0.25s backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 /* Section titles are small quiet labels */
 .stats h2, .data h2 { margin: 0.4rem 0 0; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 /* Summary numbers sit on the page, divided by space rather than tiles */
