@@ -52,7 +52,14 @@ test('the real build: only the app, every module on one version, same files same
     const assets = JSON.parse(sw.match(/const ASSETS = (\[.*\]);/)[1]);
     assert.ok(assets.includes(`js/app.js${v}`) && assets.includes(`css/styles.css${v}`) && assets.includes(`fonts/recursive-latin-full-normal.woff2${v}`));
     assert.ok(assets.includes('manifest.webmanifest') && assets.includes('icons/icon-192.png'));
-    assert.ok(!assets.some((a) => a === 'index.html' || a === 'sw.js' || a.endsWith('.txt')));
+    assert.ok(!assets.some((a) => a === 'index.html' || a === 'sw.js' || a === 'icons/share.png' || a.endsWith('.txt')));
+
+    // the link preview card: published, with an absolute image url and its size
+    assert.ok((await readdir(join(out, 'icons'))).includes('share.png'));
+    for (const tag of ['og:title', 'og:description', 'og:url', 'og:image:alt']) assert.match(html, new RegExp(`property="${tag}" content="[^"]+"`));
+    assert.match(html, /property="og:image" content="https:\/\/duskdot\.github\.io\/icons\/share\.png"/);
+    assert.match(html, /property="og:image:width" content="1200"/);
+    assert.match(html, /name="twitter:card" content="summary_large_image"/);
 
     // every relative import in every module carries the same version, so no module loads twice
     for (const name of await readdir(join(out, 'js'))) {
