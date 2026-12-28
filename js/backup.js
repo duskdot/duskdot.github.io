@@ -16,7 +16,7 @@ const MOOD = QUESTIONS.find((q) => q.id === 'mood');
 const short = (key) => formatShort(key).toLowerCase();
 
 /** The file name for a copy saved on `today` ("YYYY-MM-DD"). */
-export const copyName = (today, ext = 'html') => `nano-habits-${today}.${ext}`;
+export const copyName = (today, ext = 'html') => `dusk-dot-${today}.${ext}`;
 
 /* ---------- writing a copy ---------- */
 
@@ -52,7 +52,7 @@ export function pageCopy(data, colors, today) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>nano habits · a copy from ${short(today)}</title>
+<title>dusk dot · a copy from ${short(today)}</title>
 <style>
 body{margin:0;padding:24px;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;background:${colors.bg};color:${colors.ink}}
 h1{font-size:20px;margin:0 0 4px}h2{font-size:14px;margin:22px 0 8px}p{color:${colors.muted};margin:0;max-width:60ch}
@@ -63,7 +63,7 @@ i{width:10px;height:10px;border-radius:50%;background:${colors.empty};flex:none;
 </head>
 <body>
 <h1>one dot a day</h1>
-<p>a copy of your nano habits from ${short(today)}: ${n} check-in${n === 1 ? '' : 's'}, colored by mood. to bring it back, open nano habits and choose "bring in a copy", then pick this file.</p>
+<p>a copy of your days in dusk dot, from ${short(today)}: ${n} check-in${n === 1 ? '' : 's'}, colored by mood. to bring it back, open dusk dot and choose "bring in a copy", then pick this file.</p>
 ${grids}
 <div class="k">${key}</div>
 <script type="application/json" id="${DATA_ID}">${json}</script>
@@ -95,19 +95,19 @@ export function readCopy(text) {
   let raw = text.trim();
   if (!raw.startsWith('{')) {
     const found = raw.match(new RegExp(`<script[^>]*id="${DATA_ID}"[^>]*>([\\s\\S]*?)</script>`));
-    if (!found) throw new Error("that's not a nano habits copy.");
+    if (!found) throw new Error("that's not a dusk dot copy.");
     raw = found[1];
   }
   let data;
   try {
     data = JSON.parse(raw);
   } catch {
-    throw new Error("that's not a nano habits copy.");
+    throw new Error("that's not a dusk dot copy.");
   }
   if (!data || data.app !== 'nano-habits' || typeof data.entries !== 'object' || data.entries === null) {
-    throw new Error("that's not a nano habits copy.");
+    throw new Error("that's not a dusk dot copy.");
   }
-  if (Number(data.version) > FORMAT) throw new Error('this copy is from a newer nano habits. reload the page to update, then try again.');
+  if (Number(data.version) > FORMAT) throw new Error('this copy is from a newer dusk dot. reload the page to update, then try again.');
   return data;
 }
 

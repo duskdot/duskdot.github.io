@@ -894,7 +894,7 @@ function renderData() {
   if (forgetfulSafari() && checkinCount() > 0) {
     const box = el('p', 'keep-safe');
     box.innerHTML = uiIcon('shield');
-    box.append(el('span', '', "on iphone, safari forgets a site's data after about a week away. add nano habits to your home screen (share, then add to home screen) and it stays."));
+    box.append(el('span', '', "on iphone, safari forgets a site's data after about a week away. add dusk dot to your home screen (share, then add to home screen) and it stays."));
     safe.replaceChildren(box);
   } else safe.replaceChildren();
 }
@@ -917,7 +917,7 @@ function askToKeep() {
 // The browser's own install prompt (Chrome, Edge, Android), kept for when you ask.
 const install = { prompt: null, done: false };
 addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault(); // no browser bar of its own: nano habits asks at a better moment
+  e.preventDefault(); // no browser bar of its own: dusk dot asks at a better moment
   install.prompt = e;
   if (document.documentElement.dataset.ready === 'yes') renderKeepRow();
 });
@@ -1042,7 +1042,7 @@ function drawKeep() {
   }
   const canInstall = way === 'prompt' || way === 'ios';
   const sub = canInstall
-    ? "keep nano habits on your home screen and tomorrow's one tap away."
+    ? "keep dusk dot on your home screen and tomorrow's one tap away."
     : 'want a nudge each day? it goes in your own calendar.';
   const toggle = (what) => () => {
     keep.show = keep.show === what ? null : what;
@@ -1116,7 +1116,7 @@ function drawKeep() {
     const go = el('div', 'row');
     go.append(textButton('primary', 'add to my calendar', () => addReminder(android)));
     if (!android) go.append(textButton('ghost quiet', 'google calendar instead', () => addReminder(true)));
-    sheet.append(times, go, el('p', 'fine', 'a repeating event in your own calendar app. nano habits never sees it.'));
+    sheet.append(times, go, el('p', 'fine', 'a repeating event in your own calendar app. dusk dot never sees it.'));
   }
 }
 
@@ -1167,7 +1167,7 @@ function addReminder(google) {
     return;
   }
   const uid = crypto.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
-  download(new Blob([reminderIcs({ time, url, today: todayKey(), now: new Date(), uid })], { type: 'text/calendar' }), 'nano-habits-reminder.ics');
+  download(new Blob([reminderIcs({ time, url, today: todayKey(), now: new Date(), uid })], { type: 'text/calendar' }), 'dusk-dot-reminder.ics');
   keepDone('calendar file saved.', `open it to add ${niceTime(time)}, every day.`);
 }
 

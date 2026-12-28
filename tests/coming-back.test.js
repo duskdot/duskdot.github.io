@@ -77,20 +77,20 @@ test('the iphone steps point at share where it actually is', () => {
 
 test('the calendar file: one event, every day, local time, an alert', () => {
   const ics = reminderIcs({
-    time: '20:00', url: 'https://nanohabits.github.io/', today: '2026-12-27',
+    time: '20:00', url: 'https://duskdot.github.io/', today: '2026-12-27',
     now: new Date('2026-12-27T15:04:05.678Z'), uid: 'abc',
   });
   const lines = ics.split('\r\n');
   assert.ok(ics.endsWith('\r\n'));
   assert.ok(!/[^\r]\n/.test(ics), 'CRLF line endings only');
-  for (const want of ['BEGIN:VCALENDAR', 'UID:abc@nano-habits', 'DTSTAMP:20261227T150405Z', 'DTSTART:20261227T200000', 'RRULE:FREQ=DAILY', 'TRIGGER:PT0M', 'END:VCALENDAR']) {
+  for (const want of ['BEGIN:VCALENDAR', 'UID:abc@dusk-dot', 'DTSTAMP:20261227T150405Z', 'DTSTART:20261227T200000', 'RRULE:FREQ=DAILY', 'TRIGGER:PT0M', 'END:VCALENDAR']) {
     assert.ok(lines.includes(want), want);
   }
-  assert.ok(lines.includes("SUMMARY:nano habits · today's dot"));
+  assert.ok(lines.includes("SUMMARY:dusk dot · today"));
   assert.ok(lines.some((l) => l.startsWith('DESCRIPTION:about a minute.')));
   for (const l of lines) assert.ok(new TextEncoder().encode(l).length <= 75, `too long: ${l}`);
   // folded lines unfold back to the URL
-  assert.ok(ics.replace(/\r\n /g, '').includes('DESCRIPTION:about a minute. https://nanohabits.github.io/'));
+  assert.ok(ics.replace(/\r\n /g, '').includes('DESCRIPTION:about a minute. https://duskdot.github.io/'));
 });
 
 test('the google calendar link repeats daily for five minutes', () => {

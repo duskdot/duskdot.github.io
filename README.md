@@ -1,4 +1,4 @@
-# Nano Habits
+# Dusk Dot
 
 A tiny daily check-in that paints your year one pixel at a time.
 
@@ -44,7 +44,7 @@ npm test
 ## Deploy on GitHub Pages
 
 `.github/workflows/pages.yml` runs on every push to `main`: tests, then
-`npm run build`, then a deploy to `https://nanohabits.github.io/`.
+`npm run build`, then a deploy to `https://duskdot.github.io/`.
 Pull requests get the tests and the build, not the deploy.
 
 `npm run build` writes `_site/` with only what the app needs (no `design/`, `tests/`
