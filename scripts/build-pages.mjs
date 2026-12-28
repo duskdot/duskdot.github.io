@@ -43,9 +43,11 @@ export function markBuilt(html) {
 }
 
 // What the service worker saves for offline: every file the page asks for, as it asks for it.
+// The share image is only for link previews, so it isn't saved.
+export const NOT_OFFLINE = ['index.html', 'sw.js', 'icons/share.png'];
 export function swAssets(names, v) {
   return names
-    .filter((n) => n !== 'index.html' && n !== 'sw.js' && !n.endsWith('.txt'))
+    .filter((n) => !NOT_OFFLINE.includes(n) && !n.endsWith('.txt'))
     .map((n) => (/^(css|js|fonts)\//.test(n) ? `${n}?v=${v}` : n))
     .sort();
 }
