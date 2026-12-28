@@ -97,7 +97,7 @@ export function exportNow() {
 
 function checkBackup(obj) {
   if (!obj || obj.app !== 'nano-habits' || typeof obj.entries !== 'object' || obj.entries === null) {
-    throw new Error("that's not a nano habits copy.");
+    throw new Error("that's not a dusk dot copy.");
   }
 }
 

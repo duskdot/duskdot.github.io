@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Nano Habits",
-  "short_name": "nano habits",
+  "name": "Dusk Dot",
+  "short_name": "dusk dot",
   "description": "A tiny daily check-in that paints your year one dot at a time. Everything stays in your browser.",
   "start_url": "./",
   "scope": "./",

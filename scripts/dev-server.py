@@ -1,4 +1,4 @@
-"""Local dev server for Nano Habits: like `python3 -m http.server`, but tells the
+"""Local dev server for Dusk Dot: like `python3 -m http.server`, but tells the
 browser never to cache, so a reload always gets every file fresh. (Mixing a cached
 old module with new ones breaks the page.)
 
@@ -22,5 +22,5 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
 handler = functools.partial(NoCacheHandler, directory=str(ROOT))
 with http.server.ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
-    print(f"Nano Habits on http://127.0.0.1:{port}/")
+    print(f"Dusk Dot on http://127.0.0.1:{port}/")
     server.serve_forever()

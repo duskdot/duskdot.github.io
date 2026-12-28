@@ -1,5 +1,5 @@
-// Coming back tomorrow: keeping nano habits on the home screen, and a daily
-// reminder that lives in your own calendar (nano habits never sees it).
+// Coming back tomorrow: keeping dusk dot on the home screen, and a daily
+// reminder that lives in your own calendar (dusk dot never sees it).
 // See design/reminder.html.
 
 export const TIMES = [
@@ -42,7 +42,7 @@ export function shouldAskMove({ ios, standalone, count, asked }) {
 }
 
 /**
- * How this browser can put nano habits on the home screen:
+ * How this browser can put dusk dot on the home screen:
  * 'installed' (it's open from there), 'prompt' (the browser's own install prompt),
  * 'ios' (share, then add to home screen), or null (no way: firefox on a laptop, say).
  */
@@ -76,7 +76,7 @@ export function iosSteps(ua, touchMac = false) {
   };
 }
 
-const TITLE = "nano habits · today's dot";
+const TITLE = "dusk dot · today";
 const compact = (today, time) => `${today.replaceAll('-', '')}T${time.replace(':', '')}00`;
 const plusMinutes = (time, n) => {
   const [h, m] = time.split(':').map(Number);
@@ -115,11 +115,11 @@ export function reminderIcs({ time, url, today, now, uid }) {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//nano habits//daily reminder//EN',
+    'PRODID:-//dusk dot//daily reminder//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    `UID:${uid}@nano-habits`,
+    `UID:${uid}@dusk-dot`,
     `DTSTAMP:${stamp}`,
     `DTSTART:${compact(today, time)}`,
     'DURATION:PT5M',

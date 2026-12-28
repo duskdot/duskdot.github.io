@@ -21,17 +21,17 @@ test('a page copy shows each year and carries the data back out', () => {
   assert.match(html, /background:#4/); // mood 4's color
   assert.equal(html.match(/<\/script>/g).length, 1); // the note can't end the data block early
   assert.deepEqual(readCopy(html), data(entries)); // and it all comes back
-  assert.equal(copyName('2026-12-27'), 'nano-habits-2026-12-27.html');
+  assert.equal(copyName('2026-12-27'), 'dusk-dot-2026-12-27.html');
 });
 
 test('plain JSON copies are read too; wrong and newer files get plain words', () => {
   const json = JSON.stringify(data({}));
   assert.deepEqual(readCopy(`  ${json}\n`), data({}));
-  assert.throws(() => readCopy('{"hello": 1}'), /not a nano habits copy/);
-  assert.throws(() => readCopy('not json at all'), /not a nano habits copy/);
-  assert.throws(() => readCopy('<html><body>hi</body></html>'), /not a nano habits copy/);
-  assert.throws(() => readCopy('{"app":"nano-habits","entries":null}'), /not a nano habits copy/);
-  assert.throws(() => readCopy(JSON.stringify({ ...data({}), version: FORMAT + 1 })), /newer nano habits/);
+  assert.throws(() => readCopy('{"hello": 1}'), /not a dusk dot copy/);
+  assert.throws(() => readCopy('not json at all'), /not a dusk dot copy/);
+  assert.throws(() => readCopy('<html><body>hi</body></html>'), /not a dusk dot copy/);
+  assert.throws(() => readCopy('{"app":"nano-habits","entries":null}'), /not a dusk dot copy/);
+  assert.throws(() => readCopy(JSON.stringify({ ...data({}), version: FORMAT + 1 })), /newer dusk dot/);
 });
 
 test('csv: one row per day in order, yes/no, notes quoted', () => {

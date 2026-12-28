@@ -1,4 +1,4 @@
-// Keeps nano habits opening without a connection. Only the built site (GitHub
+// Keeps dusk dot opening without a connection. Only the built site (GitHub
 // Pages) registers it; the dev server never does. The build fills in VERSION and
 // ASSETS: every file is stamped ?v=<hash>, so a new deploy is a new cache.
 const VERSION = 'dev';

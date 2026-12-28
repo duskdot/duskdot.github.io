@@ -97,9 +97,9 @@ test('a newer delete in a backup removes the day', async () => {
   assert.deepEqual(await store.getAll(), {});
 });
 
-test('import rejects files that are not Nano Habits backups', async () => {
-  await assert.rejects(store.importData({ hello: 'world' }), /not a nano habits copy/);
-  await assert.rejects(store.importData(null), /not a nano habits copy/);
+test('import rejects files that are not Dusk Dot backups', async () => {
+  await assert.rejects(store.importData({ hello: 'world' }), /not a dusk dot copy/);
+  await assert.rejects(store.importData(null), /not a dusk dot copy/);
 });
 
 test('import skips malformed dates and entries', async () => {
@@ -138,5 +138,5 @@ test('replacing with a backup clears the other days, and undo puts it all back',
 
   await store.restore(before);
   assert.deepEqual(await store.getAll(), { '2026-01-01': { mood: 2 }, '2026-01-02': { mood: 3 } });
-  await assert.rejects(store.replaceAll({ app: 'other' }), /not a nano habits copy/);
+  await assert.rejects(store.replaceAll({ app: 'other' }), /not a dusk dot copy/);
 });

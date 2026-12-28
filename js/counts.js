@@ -44,7 +44,7 @@ export function newMarks(value, marks, counted = []) {
 export const visitPath = (standalone) => (standalone ? '/home-screen' : '/');
 
 /** GoatCounter's pixel URL for a visit or an event. endpoint: "https://CODE.goatcounter.com/count" */
-export function countUrl(endpoint, { path, event = false, title = 'nano habits', rnd = Math.random().toString(36).slice(2, 8) }) {
+export function countUrl(endpoint, { path, event = false, title = 'dusk dot', rnd = Math.random().toString(36).slice(2, 8) }) {
   const q = new URLSearchParams({ p: path, t: title });
   if (event) q.set('e', 'true');
   q.set('rnd', rnd); // no cached repeats
